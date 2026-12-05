@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CAR ROYALE — 3D Arcade Battle Arena</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="game-container"></div>
+
+    <!-- Screen Vignettes -->
+    <div id="storm-vignette" class="vignette storm-vignette"></div>
+    <div id="damage-flash" class="vignette damage-flash"></div>
+
+    <!-- In-Game HUD -->
+    <div id="hud" class="hud hidden">
+      <!-- Top Left: Minimap & Storm Status -->
+      <div class="hud-top-left">
+        <div class="minimap-frame">
+          <canvas id="minimap" width="180" height="180"></canvas>
+          <div class="minimap-label">ARENA RADAR</div>
+        </div>
+        <div class="storm-panel">
+          <div class="storm-badge" id="storm-phase-label">PHASE 1</div>
+          <div class="storm-status" id="storm-status-text">SAFE ZONE IN 12s</div>
+        </div>
+      </div>
+
+      <!-- Top Right: Alive, Eliminations & Kill Feed -->
+      <div class="hud-top-right">
+        <div class="stats-row">
+          <div class="stat-pill alive-pill">
+            <span class="stat-icon">🚗</span>
+            <span class="stat-value" id="alive-count">10</span>
+            <span class="stat-label">ALIVE</span>
+          </div>
+          <div class="stat-pill kills-pill">
+            <span class="stat-icon">💥</span>
+            <span class="stat-value" id="kill-count">0</span>
+            <span class="stat-label">ELIMS</span>
+          </div>
+        </div>
+        <div id="kill-feed" class="kill-feed"></div>
+      </div>
+
+      <!-- Center Warning Banner -->
+      <div id="center-banner" class="center-banner hidden">
+        <span id="center-banner-text">⚠️ STORM SHRINKING!</span>
+      </div>
+
+      <!-- Bottom Center: Health & Shield -->
+      <div class="hud-bottom-center">
+        <div class="bars-container">
+          <div class="bar-row">
+            <span class="bar-tag shield-tag">SHIELD</span>
+            <div class="bar-track">
+              <div id="shield-bar" class="bar-fill shield-fill" style="width: 100%"></div>
+            </div>
+            <span id="shield-text" class="bar-num">50</span>
+          </div>
+          <div class="bar-row">
+            <span class="bar-tag hp-tag">HEALTH</span>
+            <div class="bar-track">
+              <div id="hp-bar" class="bar-fill hp-fill" style="width: 100%"></div>
+            </div>
+            <span id="hp-text" class="bar-num">100</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Right: Weapons, Speedometer, Nitro & Drift -->
+      <div class="hud-bottom-right">
+        <div id="drift-indicator" class="drift-indicator hidden">DRIFTING!</div>
+        <div class="weapons-row">
+          <div id="gun-card" class="weapon-card">
+            <span class="weapon-icon">🔫</span>
+            <div class="weapon-info">
+              <span class="weapon-name">MG <kbd>F</kbd></span>
+              <span class="weapon-ammo" id="gun-ammo">0</span>
+            </div>
+          </div>
+          <div id="missile-card" class="weapon-card">
+            <span class="weapon-icon">🚀</span>
+            <div class="weapon-info">
+              <span class="weapon-name">ROCKET <kbd>E</kbd></span>
+              <span class="weapon-ammo" id="missile-ammo">0</span>
+            </div>
+          </div>
+        </div>
+        <div class="speed-card">
+          <div class="speed-value" id="speed-value">0</div>
+          <div class="speed-unit">KM/H</div>
+          <div class="nitro-row">
+            <span class="nitro-label">NITRO</span>
+            <div class="nitro-track">
+              <div id="nitro-bar" class="nitro-fill" style="width: 100%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Left: Compact Controls Reminder -->
+      <div class="hud-bottom-left">
+        <div class="controls-mini">
+          <span><b>WASD / ARROWS</b> Drive</span>
+          <span><b>SPACE</b> Drift &nbsp;|&nbsp; <b>SHIFT</b> Nitro</span>
+          <span><b>LMB / F</b> Machine Gun &nbsp;|&nbsp; <b>RMB / E</b> Missile</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Start Menu Overlay -->
+    <div id="start-overlay" class="overlay">
+      <div class="menu-card">
+        <div class="logo-badge">BATTLE ARENA</div>
+        <h1 class="game-title">CAR ROYALE</h1>
+        <p class="game-subtitle">
+          Ram rivals, hit ramps, grab shields, and outlast the shrinking Storm! Last car standing wins.
+        </p>
+
+        <div class="controls-grid">
+          <div class="control-item"><kbd>W A S D</kbd> / <kbd>ARROWS</kbd><span>Drive &amp; Steer</span></div>
+          <div class="control-item"><kbd>SPACE</kbd><span>Handbrake Drift</span></div>
+          <div class="control-item"><kbd>SHIFT</kbd><span>Nitro Boost</span></div>
+          <div class="control-item"><kbd>LMB</kbd> / <kbd>F</kbd><span>Fire Machine Gun</span></div>
+          <div class="control-item"><kbd>RMB</kbd> / <kbd>E</kbd><span>Fire Homing Missile</span></div>
+        </div>
+
+        <button id="btn-drop-in" class="btn-primary">DROP IN</button>
+      </div>
+    </div>
+
+    <!-- End Match Overlay (Victory / Eliminated) -->
+    <div id="end-overlay" class="overlay hidden">
+      <div class="menu-card end-card" id="end-card">
+        <div class="logo-badge" id="end-badge">MATCH COMPLETE</div>
+        <h1 class="game-title" id="end-title">VICTORY ROYALE!</h1>
+        <p class="game-subtitle" id="end-subtitle">You are the last car standing!</p>
+
+        <div class="end-stats">
+          <div class="end-stat">
+            <span class="end-stat-label">PLACEMENT</span>
+            <span class="end-stat-value" id="end-placement">#1 / 10</span>
+          </div>
+          <div class="end-stat">
+            <span class="end-stat-label">ELIMINATIONS</span>
+            <span class="end-stat-value" id="end-kills">0</span>
+          </div>
+          <div class="end-stat">
+            <span class="end-stat-label">DAMAGE DEALT</span>
+            <span class="end-stat-value" id="end-damage">0</span>
+          </div>
+        </div>
+
+        <button id="btn-play-again" class="btn-primary">PLAY AGAIN</button>
+        <div class="restart-hint">Press <kbd>R</kbd> to restart</div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
