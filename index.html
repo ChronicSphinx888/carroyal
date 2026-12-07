@@ -153,8 +153,13 @@
         <div class="logo-badge">BATTLE ARENA</div>
         <h1 class="game-title">CAR ROYALE</h1>
         <p class="game-subtitle">
-          Ram rivals, hit ramps, grab shields, and outlast the shrinking Storm! Last car standing wins.
+          Ram rivals, fire weapons, and outlast the shrinking Storm! Last car standing wins.
         </p>
+
+        <div class="play-mode-tabs">
+          <button id="play-mode-solo" class="play-tab active" type="button">👤 SINGLE PLAYER</button>
+          <button id="play-mode-multi" class="play-tab" type="button">🌐 MULTIPLAYER</button>
+        </div>
 
         <div class="mode-selector">
           <div class="mode-header">
@@ -186,7 +191,58 @@
           <div class="control-item"><kbd>MG / ROCKET</kbd><span>Fire Guns &amp; Missiles</span></div>
         </div>
 
-        <button id="btn-drop-in" class="btn-primary">DROP IN</button>
+        <div id="solo-panel">
+          <button id="btn-drop-in" class="btn-primary">DROP IN</button>
+        </div>
+
+        <div id="mp-panel" class="mp-panel hidden">
+          <div class="mp-name-row">
+            <label for="mp-name">DRIVER NAME</label>
+            <input id="mp-name" class="mp-input" type="text" maxlength="14" value="Driver" />
+          </div>
+
+          <div id="mp-setup" class="mp-setup">
+            <div class="mp-browser">
+              <div class="mp-browser-header">
+                <span class="mp-browser-title">AVAILABLE GAMES</span>
+                <button id="btn-mp-refresh" class="btn-secondary btn-small" type="button">↻ REFRESH</button>
+              </div>
+              <div id="mp-games-list" class="mp-games-list"></div>
+            </div>
+            <button id="btn-mp-host" class="btn-primary btn-mp" type="button">HOST ROOM</button>
+            <div class="mp-join-row">
+              <input
+                id="mp-join-code"
+                class="mp-input mp-code-input"
+                type="text"
+                maxlength="4"
+                placeholder="CODE"
+              />
+              <button id="btn-mp-join" class="btn-secondary" type="button">JOIN</button>
+            </div>
+          </div>
+
+          <div id="mp-lobby" class="mp-lobby hidden">
+            <div class="mp-room-banner">
+              <div>
+                <span class="mp-room-label">ROOM CODE</span>
+                <span id="mp-room-code" class="mp-room-code">----</span>
+              </div>
+              <button id="btn-mp-copy" class="btn-secondary btn-small" type="button">COPY LINK</button>
+            </div>
+            <div id="mp-player-list" class="mp-player-list"></div>
+            <label id="mp-ai-toggle-wrap" class="mp-ai-toggle">
+              <input id="mp-fill-ai" type="checkbox" checked />
+              <span>Fill empty slots with AI bots</span>
+            </label>
+            <div class="mp-lobby-actions">
+              <button id="btn-mp-start" class="btn-primary btn-mp" type="button">START MATCH</button>
+              <button id="btn-mp-leave" class="btn-secondary" type="button">LEAVE</button>
+            </div>
+          </div>
+
+          <div id="mp-status" class="mp-status"></div>
+        </div>
       </div>
     </div>
 

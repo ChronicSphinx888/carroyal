@@ -503,6 +503,20 @@ export function createArena(scene) {
     }
   }
 
+  function getPickupStates() {
+    return pickups.map((p) => (p.active ? 1 : 0));
+  }
+
+  function applyPickupStates(flags) {
+    if (!Array.isArray(flags)) return;
+    const len = Math.min(flags.length, pickups.length);
+    for (let i = 0; i < len; i++) {
+      const isActive = Boolean(flags[i]);
+      pickups[i].active = isActive;
+      pickups[i].mesh.visible = isActive;
+    }
+  }
+
   return {
     islandRadius: ISLAND_RADIUS,
     getTerrainHeight,
@@ -513,6 +527,8 @@ export function createArena(scene) {
     pickups,
     updateEnvironment,
     resetPickups,
+    getPickupStates,
+    applyPickupStates,
     sunLight,
   };
 }

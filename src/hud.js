@@ -1,6 +1,35 @@
-export function createHUD({ onStart, onRestart, initialMode = 'desktop', isMobileDetected = false, onModeChange }) {
+export function createHUD({
+  onStart,
+  onRestart,
+  initialMode = 'desktop',
+  isMobileDetected = false,
+  onModeChange,
+  onHostRoom,
+  onJoinRoom,
+  onStartMultiMatch,
+  onLeaveRoom,
+  onPlayModeChange,
+  onRefreshGames,
+  onToggleFillAI,
+}) {
   const hudEl = document.getElementById('hud');
   const startOverlay = document.getElementById('start-overlay');
+  const playModeSoloBtn = document.getElementById('play-mode-solo');
+  const playModeMultiBtn = document.getElementById('play-mode-multi');
+  const soloPanel = document.getElementById('solo-panel');
+  const mpPanel = document.getElementById('mp-panel');
+  const mpNameInput = document.getElementById('mp-name');
+  const mpJoinCodeInput = document.getElementById('mp-join-code');
+  const mpSetupEl = document.getElementById('mp-setup');
+  const mpLobbyEl = document.getElementById('mp-lobby');
+  const mpRoomCodeEl = document.getElementById('mp-room-code');
+  const mpPlayerListEl = document.getElementById('mp-player-list');
+  const mpStartBtn = document.getElementById('btn-mp-start');
+  const mpStatusEl = document.getElementById('mp-status');
+  const mpGamesListEl = document.getElementById('mp-games-list');
+  const mpRefreshBtn = document.getElementById('btn-mp-refresh');
+  const mpAiToggleWrap = document.getElementById('mp-ai-toggle-wrap');
+  const mpFillAiCheckbox = document.getElementById('mp-fill-ai');
   const modeDesktopBtn = document.getElementById('mode-desktop');
   const modeMobileBtn = document.getElementById('mode-mobile');
   const detectedHintEl = document.getElementById('detected-hint');
@@ -72,8 +101,147 @@ export function createHUD({ onStart, onRestart, initialMode = 'desktop', isMobil
 
   setControlMode(initialMode);
 
+  const btnPlayAgain = document.getElementById('btn-play-again');
   document.getElementById('btn-drop-in').addEventListener('click', onStart);
-  document.getElementById('btn-play-again').addEventListener('click', onRestart);
+  btnPlayAgain.addEventListener('click', onRestart);
+
+  function setPlayMode(mode) {
+    const isMulti = mode === 'multi';
+    playModeSoloBtn.classList.toggle('active', !isMulti);
+    playModeMultiBtn.classList.toggle('active', isMulti);
+    soloPanel.classList.toggle('hidden', isMulti);
+    mpPanel.classList.toggle('hidden', !isMulti);
+    if (onPlayModeChange) onPlayModeChange(isMulti ? 'multi' : 'solo');
+    if (isMulti && onRefreshGames) onRefreshGames();
+  }
+
+  function renderAvailableGames(games, isLoading = false) {
+    mpGamesListEl.innerHTML = '';
+    if (isLoading) {
+      const div = document.createElement('div');
+      div.className = 'mp-empty';
+      div.textContent = 'Scanning for open games...';
+      mpGamesListEl.appendChild(div);
+      return;
+    }
+
+    if (!games || games.length === 0) {
+      const div = document.createElement('div');
+      div.className = 'mp-empty';
+      div.textContent = 'No open games found. Click HOST ROOM to start one!';
+      mpGamesListEl.appendChild(div);
+      return;
+    }
+
+    for (let i = 0; i < games.length; i++) {
+      const g = games[i];
+      const row = document.createElement('div');
+      row.className = 'mp-game-row';
+
+      const info = document.createElement('div');
+      info.className = 'mp-game-info';
+
+      const hostEl = document.createElement('span');
+      hostEl.className = 'mp-game-host';
+      hostEl.textContent = `${g.hostName}'s Arena`;
+
+      const metaEl = document.createElement('span');
+      metaEl.className = 'mp-game-meta';
+      const botMode = g.fillWithAI === false ? 'Humans Only' : 'AI Bots';
+      metaEl.innerHTML = `<span class="mp-game-code">${g.roomCode}</span> · ${g.playerCount}/${g.maxPlayers} · ${botMode} · ${g.inMatch ? 'In Match' : 'In Lobby'}`;
+
+      info.appendChild(hostEl);
+      info.appendChild(metaEl);
+
+      const joinBtn = document.createElement('button');
+      joinBtn.type = 'button';
+      joinBtn.className = 'btn-secondary btn-small';
+      joinBtn.textContent = 'JOIN';
+      joinBtn.addEventListener('click', () => {
+        if (onJoinRoom) onJoinRoom(g.roomCode, mpNameInput.value);
+      });
+
+      row.appendChild(info);
+      row.appendChild(joinBtn);
+      mpGamesListEl.appendChild(row);
+    }
+  }
+
+  function setMpStatus(text, isError = false) {
+    mpStatusEl.textContent = text || '';
+    mpStatusEl.classList.toggle('error', Boolean(isError));
+  }
+
+  function resetMpUI() {
+    mpSetupEl.classList.remove('hidden');
+    mpLobbyEl.classList.add('hidden');
+    mpRoomCodeEl.textContent = '----';
+    mpPlayerListEl.innerHTML = '';
+  }
+
+  function updateMpLobby({ roomCode, role, players, fillWithAI = true }) {
+    mpSetupEl.classList.add('hidden');
+    mpLobbyEl.classList.remove('hidden');
+    mpRoomCodeEl.textContent = roomCode || '----';
+    mpStartBtn.classList.toggle('hidden', role !== 'host');
+    mpAiToggleWrap.classList.toggle('hidden', role !== 'host');
+    mpFillAiCheckbox.checked = Boolean(fillWithAI);
+
+    mpPlayerListEl.innerHTML = '';
+    for (let i = 0; i < players.length; i++) {
+      const p = players[i];
+      const row = document.createElement('div');
+      row.className = 'mp-player-item';
+      row.innerHTML = `<span>${p.name}</span><span class="mp-player-tag">${p.isHost ? 'HOST' : `SLOT ${p.slotId + 1}`}</span>`;
+      mpPlayerListEl.appendChild(row);
+    }
+    const aiCount = Math.max(0, 10 - players.length);
+    const note = document.createElement('div');
+    note.className = 'mp-ai-note';
+    note.textContent = fillWithAI
+      ? `+ ${aiCount} AI rivals will fill remaining slots`
+      : `Human players only (${players.length} in arena — no AI bots)`;
+    mpPlayerListEl.appendChild(note);
+  }
+
+  function prefillJoinCode(code) {
+    if (!code) return;
+    setPlayMode('multi');
+    mpJoinCodeInput.value = String(code).toUpperCase().slice(0, 4);
+  }
+
+  playModeSoloBtn.addEventListener('click', () => setPlayMode('solo'));
+  playModeMultiBtn.addEventListener('click', () => setPlayMode('multi'));
+  document.getElementById('btn-mp-host').addEventListener('click', () => {
+    if (onHostRoom) onHostRoom(mpNameInput.value);
+  });
+  document.getElementById('btn-mp-join').addEventListener('click', () => {
+    if (onJoinRoom) onJoinRoom(mpJoinCodeInput.value, mpNameInput.value);
+  });
+  mpStartBtn.addEventListener('click', () => {
+    if (onStartMultiMatch) onStartMultiMatch();
+  });
+  document.getElementById('btn-mp-leave').addEventListener('click', () => {
+    resetMpUI();
+    setMpStatus('');
+    if (onLeaveRoom) onLeaveRoom();
+    if (onRefreshGames) onRefreshGames();
+  });
+  mpRefreshBtn.addEventListener('click', () => {
+    if (onRefreshGames) onRefreshGames();
+  });
+  mpFillAiCheckbox.addEventListener('change', () => {
+    if (onToggleFillAI) onToggleFillAI(mpFillAiCheckbox.checked);
+  });
+  document.getElementById('btn-mp-copy').addEventListener('click', () => {
+    const code = mpRoomCodeEl.textContent;
+    const url = `${window.location.origin}${window.location.pathname}?room=${code}`;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(() => setMpStatus(`Copied invite link for ${code}!`));
+    } else {
+      setMpStatus(`Share room code: ${code}`);
+    }
+  });
 
   function showMenu() {
     startOverlay.classList.remove('hidden');
@@ -90,10 +258,11 @@ export function createHUD({ onStart, onRestart, initialMode = 'desktop', isMobil
     killFeedEl.innerHTML = '';
   }
 
-  function showEndScreen({ victory, placement, totalCars, kills, damageDealt, killerName }) {
+  function showEndScreen({ victory, placement, totalCars, kills, damageDealt, killerName, restartLabel }) {
     hudEl.classList.add('hidden');
     endOverlay.classList.remove('hidden');
     stormVignette.style.opacity = '0';
+    btnPlayAgain.textContent = restartLabel || 'PLAY AGAIN';
 
     endCard.classList.remove('victory', 'defeat');
     endCard.classList.add(victory ? 'victory' : 'defeat');
@@ -327,6 +496,12 @@ export function createHUD({ onStart, onRestart, initialMode = 'desktop', isMobil
     triggerDamageFlash,
     addKillFeed,
     setControlMode,
+    setPlayMode,
+    setMpStatus,
+    updateMpLobby,
+    resetMpUI,
+    prefillJoinCode,
+    renderAvailableGames,
     update,
   };
 }

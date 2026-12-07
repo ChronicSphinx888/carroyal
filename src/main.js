@@ -9,6 +9,7 @@ import { createChaseCamera } from './camera.js';
 import { createHUD } from './hud.js';
 import { createWeaponSystem } from './weapons.js';
 import { detectMobileDevice, createMobileControls } from './mobileControls.js';
+import { createMultiplayerManager } from './multiplayer.js';
 
 const RIVAL_PRESETS = [
   { name: 'Blaze', color: 0xef4444, accent: 0xfef08a },
@@ -48,9 +49,13 @@ const weapons = createWeaponSystem(scene);
 
 // Match state
 let gameState = 'menu'; // 'menu' | 'playing' | 'victory' | 'defeat'
+let playMode = 'solo'; // 'solo' | 'multi'
 let cars = [];
 let playerCar = null;
 let aliveCount = 10;
+let netBroadcastTimer = 0;
+let netInputTimer = 0;
+let latestRemoteSnapshot = null;
 
 // Control mode detection & mobile touch setup
 const isMobileDetected = detectMobileDevice();
@@ -64,13 +69,16 @@ let mouseGunDown = false;
 let mouseMissileDown = false;
 
 window.addEventListener('keydown', (e) => {
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
     e.preventDefault();
   }
   keys.add(e.code);
 
   if (e.code === 'KeyR' && (gameState === 'victory' || gameState === 'defeat')) {
-    startMatch();
+    handleRestart();
   }
 });
 window.addEventListener('keyup', (e) => {
@@ -124,27 +132,41 @@ function clearCars() {
   playerCar = null;
 }
 
-function spawnCars() {
-  clearCars();
-  const total = 10;
-  const spawnRadius = 104;
+const PLAYER_PALETTE = [
+  { color: 0x2563eb, accent: 0xfacc15 },
+  ...RIVAL_PRESETS,
+];
 
-  for (let i = 0; i < total; i++) {
-    const isPlayer = i === 0;
-    const angle = (i / total) * Math.PI * 2;
+function spawnCars(humanRoster = [], fillWithAI = true) {
+  clearCars();
+  const spawnRadius = 104;
+  const localSlot = mp ? mp.getLocalSlotId() : 0;
+  const humanMap = new Map(humanRoster.map((p) => [p.slotId, p]));
+
+  const slotsToSpawn = fillWithAI
+    ? Array.from({ length: 10 }, (_, idx) => idx)
+    : [...humanRoster].sort((a, b) => a.slotId - b.slotId).map((p) => p.slotId);
+
+  const total = slotsToSpawn.length || 1;
+  if (slotsToSpawn.length === 0) slotsToSpawn.push(0);
+
+  for (let idx = 0; idx < slotsToSpawn.length; idx++) {
+    const slotId = slotsToSpawn[idx];
+    const isPlayer = slotId === localSlot;
+    const angle = (idx / total) * Math.PI * 2;
     const x = Math.cos(angle) * spawnRadius;
     const z = Math.sin(angle) * spawnRadius;
     // Face inward toward arena center (0,0) -> forward = (-sin(h), -cos(h))
     const heading = Math.atan2(x, z);
 
-    const preset = isPlayer
-      ? { name: 'YOU', color: 0x2563eb, accent: 0xfacc15 }
-      : RIVAL_PRESETS[i - 1];
+    const human = humanMap.get(slotId);
+    const palette = PLAYER_PALETTE[slotId % PLAYER_PALETTE.length];
+    const displayName = human ? human.name : slotId === 0 ? 'YOU' : palette.name;
 
     const meshData = createCarMesh({
-      color: preset.color,
-      accentColor: preset.accent,
-      name: preset.name,
+      color: palette.color,
+      accentColor: palette.accent,
+      name: displayName,
       isPlayer,
     });
     const groundY = arena.getGroundHeight(x, z);
@@ -153,10 +175,10 @@ function spawnCars() {
     scene.add(meshData.group);
 
     const car = createCarState({
-      id: i,
-      name: preset.name,
-      color: preset.color,
-      accentColor: preset.accent,
+      id: slotId,
+      name: displayName,
+      color: palette.color,
+      accentColor: palette.accent,
       isPlayer,
       x,
       z,
@@ -164,6 +186,10 @@ function spawnCars() {
       meshData,
     });
     car.y = groundY;
+    car.targetX = x;
+    car.targetY = groundY;
+    car.targetZ = z;
+    car.targetHeading = heading;
     cars.push(car);
 
     if (isPlayer) {
@@ -171,18 +197,94 @@ function spawnCars() {
     }
   }
 
-  aliveCount = total;
+  if (!playerCar && cars.length > 0) {
+    playerCar = cars[0];
+  }
+  aliveCount = cars.length;
+}
+
+const mp = createMultiplayerManager({
+  onStatus: (text, isError) => hud.setMpStatus(text, isError),
+  onLobbyUpdate: (info) => hud.updateMpLobby(info),
+  onMatchStart: ({ players, fillWithAI }) => startMatch(players, fillWithAI),
+  onState: (snapshot) => {
+    latestRemoteSnapshot = snapshot;
+  },
+  onEvent: (evt) => {
+    if (!evt) return;
+    if (evt.type === 'killFeed') {
+      hud.addKillFeed(evt.text);
+    } else if (evt.type === 'banner') {
+      hud.showBanner(evt.text, 2.8);
+    } else if (evt.type === 'hit' && evt.slotId === mp.getLocalSlotId()) {
+      chaseCam.addShake(Math.min(1.5, evt.dmg * 0.04));
+      hud.triggerDamageFlash();
+    } else if (evt.type === 'explosion') {
+      particles.spawnExplosion(evt.x, evt.y, evt.z);
+    } else if (evt.type === 'end' && evt.slotId === mp.getLocalSlotId()) {
+      gameState = evt.victory ? 'victory' : 'defeat';
+      mobileControls.reset();
+      hud.showEndScreen({
+        victory: evt.victory,
+        placement: evt.placement,
+        totalCars: evt.totalCars,
+        kills: evt.kills,
+        damageDealt: evt.damageDealt,
+        killerName: evt.killerName,
+        restartLabel: mp.getRole() === 'client' ? 'BACK TO LOBBY' : 'PLAY AGAIN',
+      });
+    }
+  },
+  onDisconnected: () => {
+    hud.resetMpUI();
+    if (gameState !== 'menu') {
+      gameState = 'menu';
+      hud.showMenu();
+    }
+  },
+});
+
+function handleRestart() {
+  if (mp.getRole() === 'host') {
+    mp.startMatch();
+  } else if (mp.getRole() === 'client') {
+    gameState = 'menu';
+    hud.showMenu();
+  } else {
+    startMatch([]);
+  }
 }
 
 const hud = createHUD({
-  onStart: startMatch,
-  onRestart: startMatch,
+  onStart: () => {
+    mp.leaveRoom();
+    startMatch([]);
+  },
+  onRestart: handleRestart,
   initialMode: controlMode,
   isMobileDetected,
   onModeChange: (mode) => {
     controlMode = mode;
     mobileControls.setEnabled(mode === 'mobile');
   },
+  onPlayModeChange: (mode) => {
+    playMode = mode;
+    if (mode === 'solo' && mp.getRole() !== 'solo') {
+      mp.leaveRoom();
+      hud.resetMpUI();
+      hud.setMpStatus('');
+    }
+  },
+  onHostRoom: (name) => mp.hostRoom(name, true),
+  onJoinRoom: (code, name) => mp.joinRoom(code, name),
+  onStartMultiMatch: () => mp.startMatch(),
+  onLeaveRoom: () => mp.leaveRoom(),
+  onRefreshGames: async () => {
+    hud.renderAvailableGames([], true);
+    const games = await mp.listAvailableGames();
+    hud.renderAvailableGames(games, false);
+  },
+  onToggleFillAI: (checked) => mp.setFillWithAI(checked),
 });
 
 function eliminateCar(victim, attacker = null, cause = 'ram') {
@@ -199,46 +301,70 @@ function eliminateCar(victim, attacker = null, cause = 'ram') {
     attacker.kills += 1;
     const verb =
       cause === 'gun' ? 'gunned down' : cause === 'missile' ? 'blasted with a missile' : 'wrecked';
-    hud.addKillFeed(`${attacker.name} ${verb} ${victim.name}`);
+    const feedMsg = `${attacker.name} ${verb} ${victim.name}`;
+    hud.addKillFeed(feedMsg);
+    mp.broadcastEvent({ type: 'killFeed', text: feedMsg });
   } else {
-    hud.addKillFeed(`${victim.name} lost to the Storm`);
+    const feedMsg = `${victim.name} lost to the Storm`;
+    hud.addKillFeed(feedMsg);
+    mp.broadcastEvent({ type: 'killFeed', text: feedMsg });
+  }
+
+  mp.broadcastEvent({ type: 'explosion', x: victim.x, y: victim.y, z: victim.z });
+
+  const endPayload = {
+    type: 'end',
+    slotId: victim.id,
+    victory: false,
+    placement,
+    totalCars: cars.length,
+    kills: victim.kills,
+    damageDealt: victim.damageDealt,
+    killerName: attacker ? attacker.name : null,
+  };
+  if (victim.id !== mp.getLocalSlotId() && mp.isHumanSlot(victim.id)) {
+    mp.broadcastEvent(endPayload);
   }
 
   if (victim.isPlayer) {
     chaseCam.addShake(1.8);
     gameState = 'defeat';
     mobileControls.reset();
-    hud.showEndScreen({
-      victory: false,
-      placement,
-      totalCars: cars.length,
-      kills: playerCar.kills,
-      damageDealt: playerCar.damageDealt,
-      killerName: attacker ? attacker.name : null,
-    });
+    hud.showEndScreen(endPayload);
     return;
   }
 
-  if (playerCar && playerCar.alive && aliveCount === 1) {
-    gameState = 'victory';
-    mobileControls.reset();
-    hud.showEndScreen({
-      victory: true,
-      placement: 1,
-      totalCars: cars.length,
-      kills: playerCar.kills,
-      damageDealt: playerCar.damageDealt,
-      killerName: null,
-    });
+  if (cars.length > 1 && aliveCount === 1) {
+    const survivor = cars.find((c) => c.alive);
+    if (survivor) {
+      const winPayload = {
+        type: 'end',
+        slotId: survivor.id,
+        victory: true,
+        placement: 1,
+        totalCars: cars.length,
+        kills: survivor.kills,
+        damageDealt: survivor.damageDealt,
+        killerName: null,
+      };
+      if (survivor.isPlayer) {
+        gameState = 'victory';
+        mobileControls.reset();
+        hud.showEndScreen(winPayload);
+      } else if (mp.isHumanSlot(survivor.id)) {
+        mp.broadcastEvent(winPayload);
+      }
+    }
   }
 }
 
-function startMatch() {
+function startMatch(humanRoster = [], fillWithAI = true) {
   arena.resetPickups();
   storm.reset();
   weapons.reset();
   mobileControls.reset();
-  spawnCars();
+  latestRemoteSnapshot = null;
+  spawnCars(humanRoster, fillWithAI);
   chaseCam.snapToCar(playerCar);
   gameState = 'playing';
   hud.showPlaying();
@@ -246,14 +372,23 @@ function startMatch() {
 }
 
 // Spawn cars initially so the menu orbit showcases the live arena
-spawnCars();
+spawnCars([]);
 hud.showMenu();
+
+// Check URL ?room=XXXX invite link
+const inviteCode = new URLSearchParams(window.location.search).get('room');
+if (inviteCode) {
+  playMode = 'multi';
+  hud.prefillJoinCode(inviteCode);
+}
 
 // Inspection hook for testing/debugging
 let lastFps = 60;
 window.__GAME__ = {
   getState: () => ({
     gameState,
+    playMode,
+    mpRole: mp.getRole(),
     controlMode,
     isMobileDetected,
     aliveCount,
@@ -302,73 +437,186 @@ function animate(now) {
   }
 
   if (gameState === 'playing') {
-    storm.update(dt, elapsed);
-    const stormState = storm.getState();
-    if (stormState.justStartedShrinking) {
-      hud.showBanner(`⚠️ STORM PHASE ${stormState.phase} SHRINKING!`, 2.8);
-    }
+    const role = mp.getRole();
 
-    // Update player & AI cars
-    const playerInput = getPlayerInput();
-    for (let i = 0; i < cars.length; i++) {
-      const c = cars[i];
-      if (!c.alive) continue;
-      const input = c.isPlayer ? playerInput : updateAI(c, cars, arena, storm, dt);
-      updateCarPhysics(c, input, dt, arena, particles);
-
-      if (input.fireGun) {
-        weapons.fireGun(c);
-      }
-      if (input.fireMissile) {
-        weapons.fireMissile(c, cars);
+    if (role === 'client') {
+      // Guest client: send local input & interpolate host snapshot
+      netInputTimer += dt;
+      if (netInputTimer >= 0.033) {
+        netInputTimer = 0;
+        mp.sendInput(getPlayerInput());
       }
 
-      // Storm DPS check
-      if (!storm.isInsideSafeZone(c.x, c.z)) {
-        const dps = storm.getStormDPS();
-        applyDamage(c, dps * dt, null);
-        if (c.hp <= 0) {
-          const recentAttacker =
-            c.lastAttacker && elapsed - c.lastAttackerTime < 6 ? c.lastAttacker : null;
-          eliminateCar(c, recentAttacker);
+      if (latestRemoteSnapshot) {
+        const snap = latestRemoteSnapshot;
+        aliveCount = snap.aliveCount ?? aliveCount;
+        storm.applyRemoteState(snap.storm);
+        arena.applyPickupStates(snap.pickups);
+        weapons.syncRemoteProjectiles(snap.projectiles);
+
+        if (Array.isArray(snap.cars)) {
+          for (let i = 0; i < snap.cars.length && i < cars.length; i++) {
+            const sc = snap.cars[i];
+            const c = cars[i];
+            c.alive = Boolean(sc.a);
+            c.meshData.group.visible = c.alive;
+            c.targetX = sc.x;
+            c.targetY = sc.y;
+            c.targetZ = sc.z;
+            c.targetHeading = sc.h;
+            c.speed = sc.sp;
+            c.hp = sc.hp;
+            c.shield = sc.sh;
+            c.boost = sc.bo;
+            c.gunAmmo = sc.ga;
+            c.missileAmmo = sc.ma;
+            c.drifting = Boolean(sc.dr);
+            c.boosting = Boolean(sc.bs);
+            c.kills = sc.k;
+            c.meshData.updateHealthBar(c.hp, c.maxHp, c.shield, c.maxShield);
+          }
         }
       }
+
+      // Smoothly interpolate all car visuals
+      const lerpAlpha = 1 - Math.exp(-16 * dt);
+      for (let i = 0; i < cars.length; i++) {
+        const c = cars[i];
+        if (!c.alive) continue;
+        c.x = THREE.MathUtils.lerp(c.x, c.targetX, lerpAlpha);
+        c.y = THREE.MathUtils.lerp(c.y, c.targetY, lerpAlpha);
+        c.z = THREE.MathUtils.lerp(c.z, c.targetZ, lerpAlpha);
+        let diff = c.targetHeading - c.heading;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        c.heading += diff * lerpAlpha;
+
+        const md = c.meshData;
+        md.group.position.set(c.x, c.y, c.z);
+        md.group.rotation.y = c.heading;
+        md.gunMount.visible = c.gunAmmo > 0;
+        md.missileMount.visible = c.missileAmmo > 0;
+        for (let f = 0; f < md.boostFlames.length; f++) {
+          md.boostFlames[f].visible = c.boosting;
+        }
+      }
+
+      const stormState = storm.getState();
+      const playerInStorm = !storm.isInsideSafeZone(playerCar.x, playerCar.z);
+      mobileControls.updateAmmo(playerCar.gunAmmo, playerCar.missileAmmo);
+      hud.update(dt, {
+        cars,
+        player: playerCar,
+        stormState,
+        inStorm: playerInStorm,
+        arena,
+        aliveCount,
+      });
+    } else {
+      // Solo or Host authoritative simulation
+      storm.update(dt, elapsed);
+      const stormState = storm.getState();
+      if (stormState.justStartedShrinking) {
+        const bannerText = `⚠️ STORM PHASE ${stormState.phase} SHRINKING!`;
+        hud.showBanner(bannerText, 2.8);
+        mp.broadcastEvent({ type: 'banner', text: bannerText });
+      }
+
+      const playerInput = getPlayerInput();
+      for (let i = 0; i < cars.length; i++) {
+        const c = cars[i];
+        if (!c.alive) continue;
+        const input = c.isPlayer
+          ? playerInput
+          : mp.isHumanSlot(c.id)
+            ? mp.getRemoteInput(c.id)
+            : updateAI(c, cars, arena, storm, dt);
+        updateCarPhysics(c, input, dt, arena, particles);
+
+        if (input.fireGun) {
+          weapons.fireGun(c);
+        }
+        if (input.fireMissile) {
+          weapons.fireMissile(c, cars);
+        }
+
+        // Storm DPS check
+        if (!storm.isInsideSafeZone(c.x, c.z)) {
+          const dps = storm.getStormDPS();
+          applyDamage(c, dps * dt, null);
+          if (c.hp <= 0) {
+            const recentAttacker =
+              c.lastAttacker && elapsed - c.lastAttackerTime < 6 ? c.lastAttacker : null;
+            eliminateCar(c, recentAttacker);
+          }
+        }
+      }
+
+      // Update projectiles (machine gun bullets & homing missiles)
+      weapons.update(
+        dt,
+        cars,
+        arena,
+        particles,
+        (victim, attacker, cause) => eliminateCar(victim, attacker, cause),
+        (dmg) => {
+          chaseCam.addShake(Math.min(1.5, dmg * 0.04));
+          hud.triggerDamageFlash();
+        }
+      );
+
+      // Car-to-car ramming collisions
+      resolveCarCollisions(
+        cars,
+        particles,
+        (victim, attacker) => eliminateCar(victim, attacker),
+        (dmg) => {
+          chaseCam.addShake(Math.min(1.4, dmg * 0.035));
+          hud.triggerDamageFlash();
+        }
+      );
+
+      // Broadcast state snapshot if hosting multiplayer (20 Hz)
+      if (role === 'host') {
+        netBroadcastTimer += dt;
+        if (netBroadcastTimer >= 0.05) {
+          netBroadcastTimer = 0;
+          mp.broadcastState({
+            aliveCount,
+            storm: stormState,
+            pickups: arena.getPickupStates(),
+            projectiles: weapons.getProjectileSnapshots(),
+            cars: cars.map((c) => ({
+              a: c.alive ? 1 : 0,
+              x: Number(c.x.toFixed(2)),
+              y: Number(c.y.toFixed(2)),
+              z: Number(c.z.toFixed(2)),
+              h: Number(c.heading.toFixed(3)),
+              sp: Number(c.speed.toFixed(1)),
+              hp: Math.round(c.hp),
+              sh: Math.round(c.shield),
+              bo: Math.round(c.boost),
+              ga: c.gunAmmo,
+              ma: c.missileAmmo,
+              dr: c.drifting ? 1 : 0,
+              bs: c.boosting ? 1 : 0,
+              k: c.kills,
+            })),
+          });
+        }
+      }
+
+      const playerInStorm = !storm.isInsideSafeZone(playerCar.x, playerCar.z);
+      mobileControls.updateAmmo(playerCar.gunAmmo, playerCar.missileAmmo);
+      hud.update(dt, {
+        cars,
+        player: playerCar,
+        stormState,
+        inStorm: playerInStorm,
+        arena,
+        aliveCount,
+      });
     }
-
-    // Update projectiles (machine gun bullets & homing missiles)
-    weapons.update(
-      dt,
-      cars,
-      arena,
-      particles,
-      (victim, attacker, cause) => eliminateCar(victim, attacker, cause),
-      (dmg) => {
-        chaseCam.addShake(Math.min(1.5, dmg * 0.04));
-        hud.triggerDamageFlash();
-      }
-    );
-
-    // Car-to-car ramming collisions
-    resolveCarCollisions(
-      cars,
-      particles,
-      (victim, attacker) => eliminateCar(victim, attacker),
-      (dmg) => {
-        chaseCam.addShake(Math.min(1.4, dmg * 0.035));
-        hud.triggerDamageFlash();
-      }
-    );
-
-    const playerInStorm = !storm.isInsideSafeZone(playerCar.x, playerCar.z);
-    mobileControls.updateAmmo(playerCar.gunAmmo, playerCar.missileAmmo);
-    hud.update(dt, {
-      cars,
-      player: playerCar,
-      stormState,
-      inStorm: playerInStorm,
-      arena,
-      aliveCount,
-    });
   }
 
   if (playerCar) {

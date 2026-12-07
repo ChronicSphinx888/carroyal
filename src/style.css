@@ -913,3 +913,293 @@ kbd {
   }
 }
 
+/* Play Mode Tabs & Multiplayer Lobby */
+.play-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.play-tab {
+  padding: 10px 8px;
+  border-radius: 10px;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  background: rgba(15, 23, 42, 0.7);
+  color: #94a3b8;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.play-tab.active {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.18);
+  color: #e0f2fe;
+}
+
+.mp-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+
+.mp-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mp-name-row label {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  color: #94a3b8;
+}
+
+.mp-input {
+  flex: 1;
+  background: rgba(15, 23, 42, 0.88);
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  border-radius: 9px;
+  padding: 8px 12px;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 800;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.mp-input:focus {
+  border-color: #38bdf8;
+}
+
+.mp-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mp-join-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+.mp-code-input {
+  text-transform: uppercase;
+  letter-spacing: 3px;
+  text-align: center;
+}
+
+.btn-mp {
+  padding: 12px 16px;
+  font-size: 17px;
+}
+
+.btn-secondary {
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 2px solid #38bdf8;
+  background: rgba(56, 189, 248, 0.16);
+  color: #e0f2fe;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  cursor: pointer;
+}
+
+.btn-secondary:hover {
+  background: rgba(56, 189, 248, 0.28);
+}
+
+.btn-small {
+  padding: 6px 10px;
+  font-size: 11px;
+}
+
+.mp-lobby {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mp-room-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(15, 23, 42, 0.88);
+  border: 2px solid #facc15;
+  border-radius: 10px;
+  padding: 8px 12px;
+}
+
+.mp-room-label {
+  display: block;
+  font-size: 10px;
+  font-weight: 800;
+  color: #94a3b8;
+}
+
+.mp-room-code {
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 4px;
+  color: #fef08a;
+}
+
+.mp-player-list {
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 110px;
+  overflow-y: auto;
+  font-size: 13px;
+}
+
+.mp-player-item {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.mp-player-tag {
+  font-size: 10px;
+  font-weight: 900;
+  color: #facc15;
+}
+
+.mp-ai-note {
+  font-size: 11px;
+  color: #94a3b8;
+  font-style: italic;
+  margin-top: 2px;
+}
+
+.mp-lobby-actions {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+.mp-status {
+  min-height: 16px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #38bdf8;
+  text-align: center;
+}
+
+.mp-status.error {
+  color: #fca5a5;
+}
+
+/* Available Games Browser */
+.mp-browser {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.mp-browser-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.mp-browser-title {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  color: #94a3b8;
+}
+
+.mp-games-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 124px;
+  overflow-y: auto;
+}
+
+.mp-game-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
+.mp-game-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mp-game-host {
+  font-size: 13px;
+  font-weight: 800;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mp-game-meta {
+  font-size: 11px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.mp-game-code {
+  color: #fef08a;
+  font-weight: 900;
+}
+
+.mp-empty {
+  font-size: 12px;
+  color: #94a3b8;
+  text-align: center;
+  padding: 10px 6px;
+}
+
+.mp-ai-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #e2e8f0;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 7px 10px;
+  cursor: pointer;
+}
+
+.mp-ai-toggle input {
+  width: 15px;
+  height: 15px;
+  accent-color: #facc15;
+  cursor: pointer;
+}
+
+
+
+

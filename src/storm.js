@@ -181,6 +181,19 @@ export function createStorm(scene, islandRadius) {
     };
   }
 
+  function applyRemoteState(s) {
+    if (!s) return;
+    state.phaseIndex = Math.max(0, (s.phase || 1) - 1);
+    state.mode = s.mode || 'waiting';
+    state.timer = s.timeRemaining ?? 0;
+    if (s.currentCenter) state.currentCenter = { ...s.currentCenter };
+    if (typeof s.currentRadius === 'number') state.currentRadius = s.currentRadius;
+    if (s.nextCenter) state.nextCenter = { ...s.nextCenter };
+    if (typeof s.nextRadius === 'number') state.nextRadius = s.nextRadius;
+    state.justStartedShrinking = false;
+    syncMeshes();
+  }
+
   reset();
 
   return {
@@ -189,5 +202,6 @@ export function createStorm(scene, islandRadius) {
     isInsideSafeZone,
     getStormDPS,
     getState,
+    applyRemoteState,
   };
 }

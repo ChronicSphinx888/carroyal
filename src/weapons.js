@@ -312,11 +312,65 @@ export function createWeaponSystem(scene) {
     return projectiles.length;
   }
 
+  const remoteMeshes = [];
+
+  function clearRemoteProjectiles() {
+    for (let i = 0; i < remoteMeshes.length; i++) {
+      scene.remove(remoteMeshes[i].mesh);
+    }
+    remoteMeshes.length = 0;
+  }
+
+  function getProjectileSnapshots() {
+    return projectiles.map((p) => ({
+      t: p.type === 'missile' ? 'm' : 'b',
+      x: Number(p.x.toFixed(2)),
+      y: Number(p.y.toFixed(2)),
+      z: Number(p.z.toFixed(2)),
+      h: Number(p.heading.toFixed(3)),
+    }));
+  }
+
+  function syncRemoteProjectiles(list) {
+    if (!Array.isArray(list)) return;
+    // Grow or shrink visual pool to match host snapshot
+    while (remoteMeshes.length > list.length) {
+      const item = remoteMeshes.pop();
+      scene.remove(item.mesh);
+    }
+    for (let i = 0; i < list.length; i++) {
+      const data = list[i];
+      let entry = remoteMeshes[i];
+      if (!entry || entry.type !== data.t) {
+        if (entry) scene.remove(entry.mesh);
+        let mesh;
+        if (data.t === 'm') {
+          const group = new THREE.Group();
+          const body = new THREE.Mesh(missileBodyGeo, missileBodyMat);
+          const nose = new THREE.Mesh(missileNoseGeo, missileNoseMat);
+          nose.position.z = -0.78;
+          const flame = new THREE.Mesh(missileFlameGeo, missileFlameMat);
+          flame.position.z = 0.82;
+          group.add(body, nose, flame);
+          mesh = group;
+        } else {
+          mesh = new THREE.Mesh(bulletGeo, bulletMat);
+        }
+        scene.add(mesh);
+        entry = { type: data.t, mesh };
+        remoteMeshes[i] = entry;
+      }
+      entry.mesh.position.set(data.x, data.y, data.z);
+      entry.mesh.rotation.y = data.h;
+    }
+  }
+
   function reset() {
     for (let i = projectiles.length - 1; i >= 0; i--) {
       scene.remove(projectiles[i].mesh);
     }
     projectiles.length = 0;
+    clearRemoteProjectiles();
   }
 
   return {
@@ -324,6 +378,8 @@ export function createWeaponSystem(scene) {
     fireMissile,
     update,
     reset,
-    getActiveCount: () => projectiles.length,
+    getProjectileSnapshots,
+    syncRemoteProjectiles,
+    getActiveCount: () => projectiles.length + remoteMeshes.length,
   };
 }
