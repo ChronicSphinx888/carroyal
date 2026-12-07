@@ -60,6 +60,7 @@ export function createMultiplayerManager(callbacks = {}) {
   let joinTimeout = null;
 
   const remoteInputs = new Map(); // slotId -> input
+  const remotePoses = new Map(); // slotId -> pose
   const guestLastSeen = new Map(); // slotId -> timestamp
 
   function roomMetaTopic(code) {
@@ -147,6 +148,7 @@ export function createMultiplayerManager(callbacks = {}) {
     }
 
     remoteInputs.clear();
+    remotePoses.clear();
     guestLastSeen.clear();
 
     if (client) {
@@ -199,6 +201,7 @@ export function createMultiplayerManager(callbacks = {}) {
 
   function removeGuest(slotId) {
     remoteInputs.delete(slotId);
+    remotePoses.delete(slotId);
     guestLastSeen.delete(slotId);
     const before = players.length;
     players = players.filter((p) => p.slotId !== slotId);
@@ -348,6 +351,9 @@ export function createMultiplayerManager(callbacks = {}) {
         emitLobby();
       } else if (data.type === 'input' && typeof data.slotId === 'number') {
         remoteInputs.set(data.slotId, data.input || emptyInput());
+        guestLastSeen.set(data.slotId, Date.now());
+      } else if (data.type === 'pose' && typeof data.slotId === 'number') {
+        remotePoses.set(data.slotId, data.pose || null);
         guestLastSeen.set(data.slotId, Date.now());
       } else if (data.type === 'ping' && typeof data.slotId === 'number') {
         guestLastSeen.set(data.slotId, Date.now());
@@ -602,8 +608,17 @@ export function createMultiplayerManager(callbacks = {}) {
     publishJson(toHostTopic(roomCode), { type: 'input', slotId: localSlotId, input });
   }
 
+  function sendPose(pose) {
+    if (role !== 'client' || !roomCode) return;
+    publishJson(toHostTopic(roomCode), { type: 'pose', slotId: localSlotId, pose });
+  }
+
   function getRemoteInput(slotId) {
     return remoteInputs.get(slotId) || emptyInput();
+  }
+
+  function getRemotePose(slotId) {
+    return remotePoses.get(slotId) || null;
   }
 
   function isHumanSlot(slotId) {
@@ -622,7 +637,9 @@ export function createMultiplayerManager(callbacks = {}) {
     broadcastState,
     broadcastEvent,
     sendInput,
+    sendPose,
     getRemoteInput,
+    getRemotePose,
     isHumanSlot,
     getRole: () => role,
     getRoomCode: () => roomCode,

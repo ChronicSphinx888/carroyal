@@ -57,7 +57,9 @@ let playerCar = null;
 let aliveCount = 10;
 let netBroadcastTimer = 0;
 let netInputTimer = 0;
-let lastSentInputKey = '';
+let netSeq = 0;
+let lastSnapshotSeq = 0;
+let timeSinceSnapshot = 0;
 let latestRemoteSnapshot = null;
 
 // Control mode setup
@@ -392,6 +394,9 @@ function startMatch(humanRoster = [], fillWithAI = true) {
   storm.reset();
   weapons.reset();
   mobileControls.reset();
+  netSeq = 0;
+  lastSnapshotSeq = 0;
+  timeSinceSnapshot = 0;
   latestRemoteSnapshot = null;
   spawnCars(humanRoster, fillWithAI);
   chaseCam.snapToCar(playerCar);
@@ -471,57 +476,87 @@ function animate(now) {
     const role = mp.getRole();
 
     if (role === 'client') {
-      // Guest client: send local input on change or every 150ms keepalive
-      netInputTimer += dt;
+      // Guest client: run local 60fps driving physics for own car (0ms latency!)
       const localInput = getPlayerInput();
-      const inputKey = `${Math.round(localInput.throttle * 10)}_${Math.round(localInput.steer * 10)}_${localInput.handbrake ? 1 : 0}_${localInput.boost ? 1 : 0}_${localInput.fireGun ? 1 : 0}_${localInput.fireMissile ? 1 : 0}`;
-      if (inputKey !== lastSentInputKey || netInputTimer >= 0.15) {
-        netInputTimer = 0;
-        lastSentInputKey = inputKey;
-        mp.sendInput(localInput);
+      if (playerCar && playerCar.alive) {
+        updateCarPhysics(playerCar, localInput, dt, arena, particles);
       }
 
+      // Send compact pose + fire triggers at 15 Hz (or immediately when firing)
+      netInputTimer += dt;
+      const wantsFire = localInput.fireGun || localInput.fireMissile;
+      if (playerCar && (netInputTimer >= 0.066 || (wantsFire && netInputTimer >= 0.033))) {
+        netInputTimer = 0;
+        mp.sendPose({
+          x: Number(playerCar.x.toFixed(2)),
+          y: Number(playerCar.y.toFixed(2)),
+          z: Number(playerCar.z.toFixed(2)),
+          vx: Number(playerCar.vx.toFixed(1)),
+          vz: Number(playerCar.vz.toFixed(1)),
+          h: Number(playerCar.heading.toFixed(3)),
+          sp: Number(playerCar.speed.toFixed(1)),
+          dr: playerCar.drifting ? 1 : 0,
+          bs: playerCar.boosting ? 1 : 0,
+          fg: localInput.fireGun ? 1 : 0,
+          fm: localInput.fireMissile ? 1 : 0,
+        });
+      }
+
+      timeSinceSnapshot += dt;
       if (latestRemoteSnapshot) {
         const snap = latestRemoteSnapshot;
         latestRemoteSnapshot = null;
-        aliveCount = snap.aliveCount ?? aliveCount;
-        storm.applyRemoteState(snap.storm);
-        arena.applyPickupStates(snap.pickups);
-        weapons.syncRemoteProjectiles(snap.projectiles);
+        const seq = snap.seq || 0;
+        if (seq === 0 || seq > lastSnapshotSeq) {
+          lastSnapshotSeq = seq;
+          timeSinceSnapshot = 0;
+          aliveCount = snap.aliveCount ?? aliveCount;
+          if (snap.storm) storm.applyRemoteState(snap.storm);
+          if (snap.pickups) arena.applyPickupStates(snap.pickups);
+          weapons.syncRemoteProjectiles(snap.projectiles);
 
-        if (Array.isArray(snap.cars)) {
-          for (let i = 0; i < snap.cars.length && i < cars.length; i++) {
-            const sc = snap.cars[i];
-            const c = cars[i];
-            c.alive = Boolean(sc.a);
-            c.meshData.group.visible = c.alive;
-            c.targetX = sc.x;
-            c.targetY = sc.y;
-            c.targetZ = sc.z;
-            c.targetVx = sc.vx || 0;
-            c.targetVz = sc.vz || 0;
-            c.targetHeading = sc.h;
-            c.speed = sc.sp;
-            c.hp = sc.hp;
-            c.shield = sc.sh;
-            c.boost = sc.bo;
-            c.gunAmmo = sc.ga;
-            c.missileAmmo = sc.ma;
-            c.drifting = Boolean(sc.dr);
-            c.boosting = Boolean(sc.bs);
-            c.kills = sc.k;
-            c.meshData.updateHealthBar(c.hp, c.maxHp, c.shield, c.maxShield);
+          if (Array.isArray(snap.cars)) {
+            for (let i = 0; i < snap.cars.length && i < cars.length; i++) {
+              const sc = snap.cars[i];
+              const c = cars[i];
+              const [a, x, y, z, vx, vz, h, sp, hp, sh, bo, ga, ma, dr, bs, k] = sc;
+              c.alive = Boolean(a);
+              c.meshData.group.visible = c.alive;
+              c.hp = hp;
+              c.shield = sh;
+              c.gunAmmo = ga;
+              c.missileAmmo = ma;
+              c.kills = k;
+              c.meshData.updateHealthBar(c.hp, c.maxHp, c.shield, c.maxShield);
+
+              if (c !== playerCar) {
+                c.targetX = x;
+                c.targetY = y;
+                c.targetZ = z;
+                c.targetVx = vx;
+                c.targetVz = vz;
+                c.targetHeading = h;
+                c.speed = sp;
+                c.drifting = Boolean(dr);
+                c.boosting = Boolean(bs);
+              } else {
+                c.boost = bo;
+              }
+            }
           }
         }
       }
 
-      // Dead-reckoning & smooth interpolation of all car visuals
-      const lerpAlpha = 1 - Math.exp(-14 * dt);
+      // Dead-reckoning (clamped to 0.25s) & smooth interpolation of remote cars
+      const lerpAlpha = 1 - Math.exp(-15 * dt);
+      const canPredict = timeSinceSnapshot <= 0.25;
       for (let i = 0; i < cars.length; i++) {
         const c = cars[i];
-        if (!c.alive) continue;
-        c.targetX += (c.targetVx || 0) * dt;
-        c.targetZ += (c.targetVz || 0) * dt;
+        if (!c.alive || c === playerCar) continue;
+        if (canPredict) {
+          c.targetX += (c.targetVx || 0) * dt;
+          c.targetZ += (c.targetVz || 0) * dt;
+        }
         c.x = THREE.MathUtils.lerp(c.x, c.targetX, lerpAlpha);
         c.y = THREE.MathUtils.lerp(c.y, c.targetY, lerpAlpha);
         c.z = THREE.MathUtils.lerp(c.z, c.targetZ, lerpAlpha);
@@ -568,18 +603,87 @@ function animate(now) {
       for (let i = 0; i < cars.length; i++) {
         const c = cars[i];
         if (!c.alive) continue;
-        const input = c.isPlayer
-          ? playerInput
-          : mp.isHumanSlot(c.id)
-            ? mp.getRemoteInput(c.id)
-            : updateAI(c, cars, arena, storm, dt);
-        updateCarPhysics(c, input, dt, arena, particles);
 
-        if (input.fireGun) {
-          weapons.fireGun(c);
-        }
-        if (input.fireMissile) {
-          weapons.fireMissile(c, cars);
+        if (!c.isPlayer && mp.isHumanSlot(c.id)) {
+          const rp = mp.getRemotePose(c.id);
+          c.hitCooldown = Math.max(0, c.hitCooldown - dt);
+          c.gunCooldown = Math.max(0, c.gunCooldown - dt);
+          c.missileCooldown = Math.max(0, c.missileCooldown - dt);
+          c.muzzleFlashTimer = Math.max(0, c.muzzleFlashTimer - dt);
+
+          if (rp) {
+            const alpha = 1 - Math.exp(-20 * dt);
+            c.x = THREE.MathUtils.lerp(c.x, rp.x, alpha);
+            c.y = THREE.MathUtils.lerp(c.y, rp.y, alpha);
+            c.z = THREE.MathUtils.lerp(c.z, rp.z, alpha);
+            let hDiff = rp.h - c.heading;
+            while (hDiff > Math.PI) hDiff -= Math.PI * 2;
+            while (hDiff < -Math.PI) hDiff += Math.PI * 2;
+            c.heading += hDiff * alpha;
+            c.vx = rp.vx || 0;
+            c.vz = rp.vz || 0;
+            c.speed = rp.sp || 0;
+            c.drifting = Boolean(rp.dr);
+            c.boosting = Boolean(rp.bs);
+
+            const md = c.meshData;
+            md.group.position.set(c.x, c.y, c.z);
+            md.group.rotation.y = c.heading;
+            md.gunMount.visible = c.gunAmmo > 0;
+            md.missileMount.visible = c.missileAmmo > 0;
+            for (let w = 0; w < md.wheels.length; w++) {
+              md.wheels[w].rotation.x -= (c.speed / 0.46) * dt;
+            }
+            for (let f = 0; f < md.boostFlames.length; f++) {
+              md.boostFlames[f].visible = c.boosting;
+            }
+
+            if (rp.fg) weapons.fireGun(c);
+            if (rp.fm) weapons.fireMissile(c, cars);
+          }
+
+          // Host still checks pickups & storm DPS for remote human cars
+          for (let pIdx = 0; pIdx < arena.pickups.length; pIdx++) {
+            const p = arena.pickups[pIdx];
+            if (!p.active) continue;
+            const pdx = c.x - p.x;
+            const pdz = c.z - p.z;
+            if (pdx * pdx + pdz * pdz < 9.5) {
+              let consumed = false;
+              if (p.type === 'medkit' && c.hp < c.maxHp) {
+                c.hp = Math.min(c.maxHp, c.hp + 35);
+                consumed = true;
+              } else if (p.type === 'shield' && c.shield < c.maxShield) {
+                c.shield = Math.min(c.maxShield, c.shield + 35);
+                consumed = true;
+              } else if (p.type === 'nitro' && c.boost < 99) {
+                c.boost = 100;
+                consumed = true;
+              } else if (p.type === 'gun' && c.gunAmmo < c.maxGunAmmo) {
+                c.gunAmmo = Math.min(c.maxGunAmmo, c.gunAmmo + 40);
+                consumed = true;
+              } else if (p.type === 'missile' && c.missileAmmo < c.maxMissileAmmo) {
+                c.missileAmmo = Math.min(c.maxMissileAmmo, c.missileAmmo + 3);
+                consumed = true;
+              }
+              if (consumed) {
+                p.active = false;
+                p.respawnTimer = p.type === 'gun' || p.type === 'missile' ? 10 : 14;
+                p.mesh.visible = false;
+                c.meshData.updateHealthBar(c.hp, c.maxHp, c.shield, c.maxShield);
+              }
+            }
+          }
+        } else {
+          const input = c.isPlayer ? playerInput : updateAI(c, cars, arena, storm, dt);
+          updateCarPhysics(c, input, dt, arena, particles);
+
+          if (input.fireGun) {
+            weapons.fireGun(c);
+          }
+          if (input.fireMissile) {
+            weapons.fireMissile(c, cars);
+          }
         }
 
         // Storm DPS check
@@ -618,35 +722,40 @@ function animate(now) {
         }
       );
 
-      // Broadcast state snapshot if hosting multiplayer (~12 Hz)
+      // Broadcast compact state snapshot if hosting multiplayer (15 Hz)
       if (role === 'host') {
         netBroadcastTimer += dt;
-        if (netBroadcastTimer >= 0.085) {
+        if (netBroadcastTimer >= 0.066) {
           netBroadcastTimer = 0;
-          mp.broadcastState({
+          netSeq += 1;
+          const payload = {
+            seq: netSeq,
             aliveCount,
-            storm: stormState,
-            pickups: arena.getPickupStates(),
             projectiles: weapons.getProjectileSnapshots(),
-            cars: cars.map((c) => ({
-              a: c.alive ? 1 : 0,
-              x: Number(c.x.toFixed(2)),
-              y: Number(c.y.toFixed(2)),
-              z: Number(c.z.toFixed(2)),
-              vx: Number(c.vx.toFixed(1)),
-              vz: Number(c.vz.toFixed(1)),
-              h: Number(c.heading.toFixed(3)),
-              sp: Number(c.speed.toFixed(1)),
-              hp: Math.round(c.hp),
-              sh: Math.round(c.shield),
-              bo: Math.round(c.boost),
-              ga: c.gunAmmo,
-              ma: c.missileAmmo,
-              dr: c.drifting ? 1 : 0,
-              bs: c.boosting ? 1 : 0,
-              k: c.kills,
-            })),
-          });
+            cars: cars.map((c) => [
+              c.alive ? 1 : 0,
+              Number(c.x.toFixed(2)),
+              Number(c.y.toFixed(2)),
+              Number(c.z.toFixed(2)),
+              Number(c.vx.toFixed(1)),
+              Number(c.vz.toFixed(1)),
+              Number(c.heading.toFixed(3)),
+              Number(c.speed.toFixed(1)),
+              Math.round(c.hp),
+              Math.round(c.shield),
+              Math.round(c.boost),
+              c.gunAmmo,
+              c.missileAmmo,
+              c.drifting ? 1 : 0,
+              c.boosting ? 1 : 0,
+              c.kills,
+            ]),
+          };
+          if (netSeq === 1 || netSeq % 3 === 0) {
+            payload.storm = stormState;
+            payload.pickups = arena.getPickupStates();
+          }
+          mp.broadcastState(payload);
         }
       }
 
