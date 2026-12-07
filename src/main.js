@@ -442,6 +442,11 @@ function startMatch(humanRoster = [], fillWithAI = true) {
 spawnCars([]);
 hud.showMenu();
 
+const appVersionEl = document.getElementById('app-version');
+if (appVersionEl) {
+  appVersionEl.textContent = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v1.1.0';
+}
+
 // Check URL ?room=XXXX invite link
 const inviteCode = new URLSearchParams(window.location.search).get('room');
 if (inviteCode) {
