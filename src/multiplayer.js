@@ -355,6 +355,9 @@ export function createMultiplayerManager(callbacks = {}) {
       } else if (data.type === 'pose' && typeof data.slotId === 'number') {
         remotePoses.set(data.slotId, data.pose || null);
         guestLastSeen.set(data.slotId, Date.now());
+      } else if (data.type === 'fire' && typeof data.slotId === 'number') {
+        guestLastSeen.set(data.slotId, Date.now());
+        if (callbacks.onRemoteFire) callbacks.onRemoteFire(data);
       } else if (data.type === 'ping' && typeof data.slotId === 'number') {
         guestLastSeen.set(data.slotId, Date.now());
       } else if (data.type === 'leave') {
@@ -613,6 +616,11 @@ export function createMultiplayerManager(callbacks = {}) {
     publishJson(toHostTopic(roomCode), { type: 'pose', slotId: localSlotId, pose });
   }
 
+  function sendFire(fireData) {
+    if (role !== 'client' || !roomCode) return;
+    publishJson(toHostTopic(roomCode), { type: 'fire', slotId: localSlotId, ...fireData });
+  }
+
   function getRemoteInput(slotId) {
     return remoteInputs.get(slotId) || emptyInput();
   }
@@ -638,6 +646,7 @@ export function createMultiplayerManager(callbacks = {}) {
     broadcastEvent,
     sendInput,
     sendPose,
+    sendFire,
     getRemoteInput,
     getRemotePose,
     isHumanSlot,

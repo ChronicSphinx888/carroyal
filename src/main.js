@@ -222,6 +222,24 @@ const mp = createMultiplayerManager({
   onState: (snapshot) => {
     latestRemoteSnapshot = snapshot;
   },
+  onRemoteFire: (fireData) => {
+    if (gameState !== 'playing' || !fireData) return;
+    const car = cars.find((c) => c.id === fireData.slotId);
+    if (!car || !car.alive) return;
+    const overridePose = {
+      x: fireData.x,
+      y: fireData.y,
+      z: fireData.z,
+      vx: fireData.vx || 0,
+      vz: fireData.vz || 0,
+      h: fireData.h,
+    };
+    if (fireData.weapon === 'gun') {
+      weapons.fireGun(car, { overridePose });
+    } else if (fireData.weapon === 'missile') {
+      weapons.fireMissile(car, cars, { overridePose });
+    }
+  },
   onEvent: (evt) => {
     if (!evt) return;
     if (evt.type === 'killFeed') {
@@ -480,12 +498,38 @@ function animate(now) {
       const localInput = getPlayerInput();
       if (playerCar && playerCar.alive) {
         updateCarPhysics(playerCar, localInput, dt, arena, particles);
+
+        // Instant local visual firing + immediate fire message with exact moving pose
+        if (localInput.fireGun && weapons.fireGun(playerCar, { visualOnly: true })) {
+          mp.sendFire({
+            weapon: 'gun',
+            x: Number(playerCar.x.toFixed(2)),
+            y: Number(playerCar.y.toFixed(2)),
+            z: Number(playerCar.z.toFixed(2)),
+            vx: Number(playerCar.vx.toFixed(1)),
+            vz: Number(playerCar.vz.toFixed(1)),
+            h: Number(playerCar.heading.toFixed(3)),
+          });
+        }
+        if (localInput.fireMissile && weapons.fireMissile(playerCar, cars, { visualOnly: true })) {
+          mp.sendFire({
+            weapon: 'missile',
+            x: Number(playerCar.x.toFixed(2)),
+            y: Number(playerCar.y.toFixed(2)),
+            z: Number(playerCar.z.toFixed(2)),
+            vx: Number(playerCar.vx.toFixed(1)),
+            vz: Number(playerCar.vz.toFixed(1)),
+            h: Number(playerCar.heading.toFixed(3)),
+          });
+        }
       }
 
-      // Send compact pose + fire triggers at 15 Hz (or immediately when firing)
+      // Advance local visual projectiles at 60fps (no damage applied on guest)
+      weapons.update(dt, cars, arena, particles, () => {}, () => {});
+
+      // Send compact pose at 15 Hz
       netInputTimer += dt;
-      const wantsFire = localInput.fireGun || localInput.fireMissile;
-      if (playerCar && (netInputTimer >= 0.066 || (wantsFire && netInputTimer >= 0.033))) {
+      if (playerCar && netInputTimer >= 0.066) {
         netInputTimer = 0;
         mp.sendPose({
           x: Number(playerCar.x.toFixed(2)),
@@ -497,8 +541,6 @@ function animate(now) {
           sp: Number(playerCar.speed.toFixed(1)),
           dr: playerCar.drifting ? 1 : 0,
           bs: playerCar.boosting ? 1 : 0,
-          fg: localInput.fireGun ? 1 : 0,
-          fm: localInput.fireMissile ? 1 : 0,
         });
       }
 
@@ -513,7 +555,7 @@ function animate(now) {
           aliveCount = snap.aliveCount ?? aliveCount;
           if (snap.storm) storm.applyRemoteState(snap.storm);
           if (snap.pickups) arena.applyPickupStates(snap.pickups);
-          weapons.syncRemoteProjectiles(snap.projectiles);
+          weapons.syncRemoteProjectiles(snap.projectiles, playerCar ? playerCar.id : -1);
 
           if (Array.isArray(snap.cars)) {
             for (let i = 0; i < snap.cars.length && i < cars.length; i++) {
@@ -546,6 +588,9 @@ function animate(now) {
           }
         }
       }
+
+      // Advance remote projectiles smoothly at 60fps between snapshots
+      weapons.stepRemoteProjectiles(dt);
 
       // Dead-reckoning (clamped to 0.25s) & smooth interpolation of remote cars
       const lerpAlpha = 1 - Math.exp(-15 * dt);
@@ -637,9 +682,6 @@ function animate(now) {
             for (let f = 0; f < md.boostFlames.length; f++) {
               md.boostFlames[f].visible = c.boosting;
             }
-
-            if (rp.fg) weapons.fireGun(c);
-            if (rp.fm) weapons.fireMissile(c, cars);
           }
 
           // Host still checks pickups & storm DPS for remote human cars

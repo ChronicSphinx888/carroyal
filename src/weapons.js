@@ -32,16 +32,25 @@ export function createWeaponSystem(scene) {
 
   let barrelToggle = 1;
 
-  function fireGun(car) {
+  function fireGun(car, { visualOnly = false, overridePose = null } = {}) {
     if (!car.alive || car.gunAmmo <= 0 || car.gunCooldown > 0) return false;
 
-    car.gunAmmo -= 1;
+    if (!visualOnly) {
+      car.gunAmmo -= 1;
+    }
     car.gunCooldown = 0.11;
     car.muzzleFlashTimer = 0.055;
     barrelToggle *= -1;
 
+    const baseX = overridePose ? overridePose.x : car.x;
+    const baseY = overridePose ? overridePose.y : car.y;
+    const baseZ = overridePose ? overridePose.z : car.z;
+    const baseVx = overridePose ? overridePose.vx : car.vx;
+    const baseVz = overridePose ? overridePose.vz : car.vz;
+    const baseH = overridePose ? overridePose.h : car.heading;
+
     const spread = (Math.random() - 0.5) * 0.04;
-    const h = car.heading + spread;
+    const h = baseH + spread;
     const sinH = Math.sin(h);
     const cosH = Math.cos(h);
     const fwdX = -sinH;
@@ -49,9 +58,9 @@ export function createWeaponSystem(scene) {
     const rightX = cosH;
     const rightZ = -sinH;
 
-    const spawnX = car.x + fwdX * 1.45 + rightX * (0.28 * barrelToggle);
-    const spawnY = car.y + 1.82;
-    const spawnZ = car.z + fwdZ * 1.45 + rightZ * (0.28 * barrelToggle);
+    const spawnX = baseX + fwdX * 1.45 + rightX * (0.28 * barrelToggle);
+    const spawnY = baseY + 1.82;
+    const spawnZ = baseZ + fwdZ * 1.45 + rightZ * (0.28 * barrelToggle);
 
     const mesh = new THREE.Mesh(bulletGeo, bulletMat);
     mesh.position.set(spawnX, spawnY, spawnZ);
@@ -62,13 +71,14 @@ export function createWeaponSystem(scene) {
     projectiles.push({
       type: 'bullet',
       owner: car,
+      visualOnly,
       mesh,
       x: spawnX,
       y: spawnY,
       z: spawnZ,
-      vx: fwdX * speed + car.vx * 0.25,
+      vx: fwdX * speed + baseVx * 0.25,
       vy: 0,
-      vz: fwdZ * speed + car.vz * 0.25,
+      vz: fwdZ * speed + baseVz * 0.25,
       heading: h,
       speed,
       life: 1.4,
@@ -105,13 +115,18 @@ export function createWeaponSystem(scene) {
     return bestTarget;
   }
 
-  function fireMissile(car, allCars) {
+  function fireMissile(car, allCars, { visualOnly = false, overridePose = null } = {}) {
     if (!car.alive || car.missileAmmo <= 0 || car.missileCooldown > 0) return false;
 
-    car.missileAmmo -= 1;
+    if (!visualOnly) {
+      car.missileAmmo -= 1;
+    }
     car.missileCooldown = 0.85;
 
-    const h = car.heading;
+    const baseX = overridePose ? overridePose.x : car.x;
+    const baseY = overridePose ? overridePose.y : car.y;
+    const baseZ = overridePose ? overridePose.z : car.z;
+    const h = overridePose ? overridePose.h : car.heading;
     const sinH = Math.sin(h);
     const cosH = Math.cos(h);
     const fwdX = -sinH;
@@ -119,9 +134,9 @@ export function createWeaponSystem(scene) {
     const rightX = cosH;
     const rightZ = -sinH;
 
-    const spawnX = car.x + fwdX * 1.3 + rightX * 0.85;
-    const spawnY = car.y + 1.85;
-    const spawnZ = car.z + fwdZ * 1.3 + rightZ * 0.85;
+    const spawnX = baseX + fwdX * 1.3 + rightX * 0.85;
+    const spawnY = baseY + 1.85;
+    const spawnZ = baseZ + fwdZ * 1.3 + rightZ * 0.85;
 
     const group = new THREE.Group();
     const body = new THREE.Mesh(missileBodyGeo, missileBodyMat);
@@ -141,6 +156,7 @@ export function createWeaponSystem(scene) {
     projectiles.push({
       type: 'missile',
       owner: car,
+      visualOnly,
       mesh: group,
       x: spawnX,
       y: spawnY,
@@ -207,7 +223,11 @@ export function createWeaponSystem(scene) {
       p.life -= dt;
       if (p.life <= 0) {
         if (p.type === 'missile') {
-          detonateMissile(p, null, cars, particles, onEliminate, onPlayerHit);
+          if (p.visualOnly) {
+            if (particles) particles.spawnExplosion(p.x, p.y, p.z);
+          } else {
+            detonateMissile(p, null, cars, particles, onEliminate, onPlayerHit);
+          }
         }
         removeProjectile(i);
         continue;
@@ -247,7 +267,11 @@ export function createWeaponSystem(scene) {
       const groundH = arena.getGroundHeight(p.x, p.z);
       if (p.y < groundH + 0.15) {
         if (p.type === 'missile') {
-          detonateMissile(p, null, cars, particles, onEliminate, onPlayerHit);
+          if (p.visualOnly) {
+            if (particles) particles.spawnExplosion(p.x, p.y, p.z);
+          } else {
+            detonateMissile(p, null, cars, particles, onEliminate, onPlayerHit);
+          }
         } else if (particles) {
           particles.spawnSparks(p.x, groundH + 0.2, p.z, 3);
         }
@@ -268,7 +292,11 @@ export function createWeaponSystem(scene) {
       }
       if (hitObstacle) {
         if (p.type === 'missile') {
-          detonateMissile(p, null, cars, particles, onEliminate, onPlayerHit);
+          if (p.visualOnly) {
+            if (particles) particles.spawnExplosion(p.x, p.y, p.z);
+          } else {
+            detonateMissile(p, null, cars, particles, onEliminate, onPlayerHit);
+          }
         } else if (particles) {
           particles.spawnSparks(p.x, p.y, p.z, 4);
         }
@@ -291,7 +319,13 @@ export function createWeaponSystem(scene) {
       }
 
       if (hitCar) {
-        if (p.type === 'missile') {
+        if (p.visualOnly) {
+          if (p.type === 'missile') {
+            if (particles) particles.spawnExplosion(p.x, p.y, p.z);
+          } else if (particles) {
+            particles.spawnSparks(p.x, p.y, p.z, 6);
+          }
+        } else if (p.type === 'missile') {
           detonateMissile(p, hitCar, cars, particles, onEliminate, onPlayerHit);
         } else {
           applyDamage(hitCar, 11, p.owner);
@@ -324,22 +358,26 @@ export function createWeaponSystem(scene) {
   function getProjectileSnapshots() {
     return projectiles.map((p) => ({
       t: p.type === 'missile' ? 'm' : 'b',
+      o: p.owner ? p.owner.id : -1,
       x: Number(p.x.toFixed(2)),
       y: Number(p.y.toFixed(2)),
       z: Number(p.z.toFixed(2)),
+      vx: Number(p.vx.toFixed(1)),
+      vz: Number(p.vz.toFixed(1)),
       h: Number(p.heading.toFixed(3)),
     }));
   }
 
-  function syncRemoteProjectiles(list) {
+  function syncRemoteProjectiles(list, ignoreOwnerId = -1) {
     if (!Array.isArray(list)) return;
-    // Grow or shrink visual pool to match host snapshot
-    while (remoteMeshes.length > list.length) {
+    const filtered = ignoreOwnerId >= 0 ? list.filter((d) => d.o !== ignoreOwnerId) : list;
+
+    while (remoteMeshes.length > filtered.length) {
       const item = remoteMeshes.pop();
       scene.remove(item.mesh);
     }
-    for (let i = 0; i < list.length; i++) {
-      const data = list[i];
+    for (let i = 0; i < filtered.length; i++) {
+      const data = filtered[i];
       let entry = remoteMeshes[i];
       if (!entry || entry.type !== data.t) {
         if (entry) scene.remove(entry.mesh);
@@ -357,11 +395,27 @@ export function createWeaponSystem(scene) {
           mesh = new THREE.Mesh(bulletGeo, bulletMat);
         }
         scene.add(mesh);
-        entry = { type: data.t, mesh };
+        entry = { type: data.t, mesh, x: data.x, y: data.y, z: data.z, vx: data.vx || 0, vz: data.vz || 0, h: data.h };
         remoteMeshes[i] = entry;
+      } else {
+        entry.x = data.x;
+        entry.y = data.y;
+        entry.z = data.z;
+        entry.vx = data.vx || 0;
+        entry.vz = data.vz || 0;
+        entry.h = data.h;
       }
-      entry.mesh.position.set(data.x, data.y, data.z);
-      entry.mesh.rotation.y = data.h;
+      entry.mesh.position.set(entry.x, entry.y, entry.z);
+      entry.mesh.rotation.y = entry.h;
+    }
+  }
+
+  function stepRemoteProjectiles(dt) {
+    for (let i = 0; i < remoteMeshes.length; i++) {
+      const entry = remoteMeshes[i];
+      entry.x += entry.vx * dt;
+      entry.z += entry.vz * dt;
+      entry.mesh.position.set(entry.x, entry.y, entry.z);
     }
   }
 
@@ -380,6 +434,7 @@ export function createWeaponSystem(scene) {
     reset,
     getProjectileSnapshots,
     syncRemoteProjectiles,
+    stepRemoteProjectiles,
     getActiveCount: () => projectiles.length + remoteMeshes.length,
   };
 }
