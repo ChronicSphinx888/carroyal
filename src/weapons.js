@@ -217,7 +217,7 @@ export function createWeaponSystem(scene) {
     projectiles.splice(index, 1);
   }
 
-  function update(dt, cars, arena, particles, onEliminate, onPlayerHit) {
+  function update(dt, cars, arena, particles, onEliminate, onPlayerHit, onExplosion = null) {
     for (let i = projectiles.length - 1; i >= 0; i--) {
       const p = projectiles[i];
       p.life -= dt;
@@ -228,6 +228,7 @@ export function createWeaponSystem(scene) {
           } else {
             detonateMissile(p, null, cars, particles, onEliminate, onPlayerHit);
           }
+          if (onExplosion) onExplosion(p.x, p.y, p.z);
         }
         removeProjectile(i);
         continue;
@@ -272,6 +273,7 @@ export function createWeaponSystem(scene) {
           } else {
             detonateMissile(p, null, cars, particles, onEliminate, onPlayerHit);
           }
+          if (onExplosion) onExplosion(p.x, p.y, p.z);
         } else if (particles) {
           particles.spawnSparks(p.x, groundH + 0.2, p.z, 3);
         }
@@ -297,6 +299,7 @@ export function createWeaponSystem(scene) {
           } else {
             detonateMissile(p, null, cars, particles, onEliminate, onPlayerHit);
           }
+          if (onExplosion) onExplosion(p.x, p.y, p.z);
         } else if (particles) {
           particles.spawnSparks(p.x, p.y, p.z, 4);
         }
@@ -322,11 +325,13 @@ export function createWeaponSystem(scene) {
         if (p.visualOnly) {
           if (p.type === 'missile') {
             if (particles) particles.spawnExplosion(p.x, p.y, p.z);
+            if (onExplosion) onExplosion(p.x, p.y, p.z);
           } else if (particles) {
             particles.spawnSparks(p.x, p.y, p.z, 6);
           }
         } else if (p.type === 'missile') {
           detonateMissile(p, hitCar, cars, particles, onEliminate, onPlayerHit);
+          if (onExplosion) onExplosion(p.x, p.y, p.z);
         } else {
           applyDamage(hitCar, 11, p.owner);
           if (particles) {

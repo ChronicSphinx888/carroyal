@@ -10,6 +10,7 @@ import { createHUD } from './hud.js';
 import { createWeaponSystem } from './weapons.js';
 import { detectMobileDevice, createMobileControls } from './mobileControls.js';
 import { createMultiplayerManager } from './multiplayer.js';
+import { createAudioSystem } from './audio.js';
 
 const RIVAL_PRESETS = [
   { name: 'Blaze', color: 0xef4444, accent: 0xfef08a },
@@ -48,6 +49,7 @@ const arena = createArena(scene, { isMobile: isMobileDetected });
 const storm = createStorm(scene, arena.islandRadius);
 const particles = createParticleSystem(scene);
 const weapons = createWeaponSystem(scene);
+const audio = createAudioSystem();
 
 // Match state
 let gameState = 'menu'; // 'menu' | 'playing' | 'victory' | 'defeat'
@@ -73,6 +75,7 @@ let mouseGunDown = false;
 let mouseMissileDown = false;
 
 window.addEventListener('keydown', (e) => {
+  audio.unlock();
   const tag = document.activeElement?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
@@ -88,6 +91,8 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   keys.delete(e.code);
 });
+
+window.addEventListener('pointerdown', () => audio.unlock(), { passive: true });
 
 renderer.domElement.addEventListener('mousedown', (e) => {
   if (gameState !== 'playing' || controlMode === 'mobile') return;
@@ -251,9 +256,12 @@ const mp = createMultiplayerManager({
       hud.triggerDamageFlash();
     } else if (evt.type === 'explosion') {
       particles.spawnExplosion(evt.x, evt.y, evt.z);
+      audio.playExplosion(0.8);
     } else if (evt.type === 'end' && evt.slotId === mp.getLocalSlotId()) {
       gameState = evt.victory ? 'victory' : 'defeat';
       mobileControls.reset();
+      if (evt.victory) audio.playVictory();
+      else audio.playDefeat();
       hud.showEndScreen({
         victory: evt.victory,
         placement: evt.placement,
@@ -308,6 +316,7 @@ const hud = createHUD({
   onRestart: handleRestart,
   onEndMatch: returnToMenuOrLobby,
   onBackToLobby: returnToMenuOrLobby,
+  onToggleSound: () => audio.toggleMute(),
   initialMode: controlMode,
   isMobileDetected,
   onModeChange: (mode) => {
@@ -377,6 +386,8 @@ function eliminateCar(victim, attacker = null, cause = 'ram') {
 
   if (victim.isPlayer) {
     chaseCam.addShake(1.8);
+    audio.playExplosion(1.1);
+    audio.playDefeat();
     gameState = 'defeat';
     mobileControls.reset();
     hud.showEndScreen(endPayload);
@@ -398,6 +409,7 @@ function eliminateCar(victim, attacker = null, cause = 'ram') {
       };
       if (survivor.isPlayer) {
         gameState = 'victory';
+        audio.playVictory();
         mobileControls.reset();
         hud.showEndScreen(winPayload);
       } else if (mp.isHumanSlot(survivor.id)) {
@@ -408,6 +420,7 @@ function eliminateCar(victim, attacker = null, cause = 'ram') {
 }
 
 function startMatch(humanRoster = [], fillWithAI = true) {
+  audio.unlock();
   arena.resetPickups();
   storm.reset();
   weapons.reset();
@@ -485,6 +498,7 @@ function animate(now) {
   particles.update(dt);
 
   if (gameState === 'menu') {
+    audio.updateEngine({ active: false });
     chaseCam.updateOrbit(elapsed);
     renderer.render(scene, camera);
     return;
@@ -497,10 +511,13 @@ function animate(now) {
       // Guest client: run local 60fps driving physics for own car (0ms latency!)
       const localInput = getPlayerInput();
       if (playerCar && playerCar.alive) {
-        updateCarPhysics(playerCar, localInput, dt, arena, particles);
+        updateCarPhysics(playerCar, localInput, dt, arena, particles, (car, type) => {
+          if (car.isPlayer) audio.playPickup(type);
+        });
 
         // Instant local visual firing + immediate fire message with exact moving pose
         if (localInput.fireGun && weapons.fireGun(playerCar, { visualOnly: true })) {
+          audio.playGunshot();
           mp.sendFire({
             weapon: 'gun',
             x: Number(playerCar.x.toFixed(2)),
@@ -512,6 +529,7 @@ function animate(now) {
           });
         }
         if (localInput.fireMissile && weapons.fireMissile(playerCar, cars, { visualOnly: true })) {
+          audio.playMissileLaunch();
           mp.sendFire({
             weapon: 'missile',
             x: Number(playerCar.x.toFixed(2)),
@@ -525,7 +543,15 @@ function animate(now) {
       }
 
       // Advance local visual projectiles at 60fps (no damage applied on guest)
-      weapons.update(dt, cars, arena, particles, () => {}, () => {});
+      weapons.update(
+        dt,
+        cars,
+        arena,
+        particles,
+        () => {},
+        () => {},
+        () => audio.playExplosion(0.9)
+      );
 
       // Send compact pose at 15 Hz
       netInputTimer += dt;
@@ -641,6 +667,7 @@ function animate(now) {
       if (stormState.justStartedShrinking) {
         const bannerText = `⚠️ STORM PHASE ${stormState.phase} SHRINKING!`;
         hud.showBanner(bannerText, 2.8);
+        audio.playStormWarning();
         mp.broadcastEvent({ type: 'banner', text: bannerText });
       }
 
@@ -718,13 +745,15 @@ function animate(now) {
           }
         } else {
           const input = c.isPlayer ? playerInput : updateAI(c, cars, arena, storm, dt);
-          updateCarPhysics(c, input, dt, arena, particles);
+          updateCarPhysics(c, input, dt, arena, particles, (car, type) => {
+            if (car.isPlayer) audio.playPickup(type);
+          });
 
-          if (input.fireGun) {
-            weapons.fireGun(c);
+          if (input.fireGun && weapons.fireGun(c) && c.isPlayer) {
+            audio.playGunshot();
           }
-          if (input.fireMissile) {
-            weapons.fireMissile(c, cars);
+          if (input.fireMissile && weapons.fireMissile(c, cars) && c.isPlayer) {
+            audio.playMissileLaunch();
           }
         }
 
@@ -750,6 +779,12 @@ function animate(now) {
         (dmg) => {
           chaseCam.addShake(Math.min(1.5, dmg * 0.04));
           hud.triggerDamageFlash();
+          audio.playCollision(Math.min(1, dmg / 30));
+        },
+        (ex, _ey, ez) => {
+          if (playerCar && Math.hypot(ex - playerCar.x, ez - playerCar.z) < 75) {
+            audio.playExplosion(0.9);
+          }
         }
       );
 
@@ -761,6 +796,7 @@ function animate(now) {
         (dmg) => {
           chaseCam.addShake(Math.min(1.4, dmg * 0.035));
           hud.triggerDamageFlash();
+          audio.playCollision(Math.min(1, dmg / 30));
         }
       );
 
@@ -816,6 +852,12 @@ function animate(now) {
 
   if (playerCar) {
     chaseCam.update(playerCar, dt);
+    audio.updateEngine({
+      speed: playerCar.speed,
+      boosting: playerCar.boosting,
+      drifting: playerCar.drifting,
+      active: gameState === 'playing' && playerCar.alive,
+    });
   }
 
   renderer.render(scene, camera);

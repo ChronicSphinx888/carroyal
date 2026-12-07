@@ -13,6 +13,7 @@ export function createHUD({
   onToggleFillAI,
   onEndMatch,
   onBackToLobby,
+  onToggleSound,
 }) {
   const hudEl = document.getElementById('hud');
   const startOverlay = document.getElementById('start-overlay');
@@ -34,6 +35,7 @@ export function createHUD({
   const mpFillAiCheckbox = document.getElementById('mp-fill-ai');
   const endMatchBtn = document.getElementById('btn-end-match');
   const backLobbyBtn = document.getElementById('btn-back-lobby');
+  const toggleSoundBtn = document.getElementById('btn-toggle-sound');
   const modeDesktopBtn = document.getElementById('mode-desktop');
   const modeMobileBtn = document.getElementById('mode-mobile');
   const detectedHintEl = document.getElementById('detected-hint');
@@ -259,6 +261,12 @@ export function createHUD({
   });
   backLobbyBtn.addEventListener('click', () => {
     if (onBackToLobby) onBackToLobby();
+  });
+  toggleSoundBtn.addEventListener('click', () => {
+    if (onToggleSound) {
+      const isMuted = onToggleSound();
+      toggleSoundBtn.textContent = isMuted ? '🔇' : '🔊';
+    }
   });
 
   function setEndMatchLabel(label) {

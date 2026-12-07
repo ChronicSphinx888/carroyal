@@ -76,7 +76,7 @@ export function applyDamage(car, amount, attacker = null) {
   return amount;
 }
 
-export function updateCarPhysics(car, input, dt, arena, particles) {
+export function updateCarPhysics(car, input, dt, arena, particles, onPickup = null) {
   if (!car.alive) return;
 
   car.hitCooldown = Math.max(0, car.hitCooldown - dt);
@@ -292,6 +292,9 @@ export function updateCarPhysics(car, input, dt, arena, particles) {
         car.meshData.updateHealthBar(car.hp, car.maxHp, car.shield, car.maxShield);
         if (particles) {
           particles.spawnBurst(p.x, p.y + 1, p.z, p.color, 10);
+        }
+        if (onPickup) {
+          onPickup(car, p.type);
         }
       }
     }
