@@ -1,6 +1,12 @@
-export function createHUD({ onStart, onRestart }) {
+export function createHUD({ onStart, onRestart, initialMode = 'desktop', isMobileDetected = false, onModeChange }) {
   const hudEl = document.getElementById('hud');
   const startOverlay = document.getElementById('start-overlay');
+  const modeDesktopBtn = document.getElementById('mode-desktop');
+  const modeMobileBtn = document.getElementById('mode-mobile');
+  const detectedHintEl = document.getElementById('detected-hint');
+  const controlsDesktopInfo = document.getElementById('controls-desktop-info');
+  const controlsMobileInfo = document.getElementById('controls-mobile-info');
+  const toggleControlsBtn = document.getElementById('btn-toggle-controls');
   const endOverlay = document.getElementById('end-overlay');
   const endCard = document.getElementById('end-card');
   const endBadge = document.getElementById('end-badge');
@@ -39,6 +45,32 @@ export function createHUD({ onStart, onRestart }) {
   let bannerTimer = 0;
   let flashTimer = 0;
   const killFeedEntries = [];
+
+  let currentMode = initialMode;
+
+  function setControlMode(mode) {
+    currentMode = mode === 'mobile' ? 'mobile' : 'desktop';
+    const isMobile = currentMode === 'mobile';
+    modeDesktopBtn.classList.toggle('active', !isMobile);
+    modeMobileBtn.classList.toggle('active', isMobile);
+    controlsDesktopInfo.classList.toggle('hidden', isMobile);
+    controlsMobileInfo.classList.toggle('hidden', !isMobile);
+    hudEl.classList.toggle('mobile-mode', isMobile);
+    toggleControlsBtn.textContent = isMobile ? '📱 MODE: MOBILE' : '🎮 MODE: DESKTOP';
+    if (onModeChange) onModeChange(currentMode);
+  }
+
+  detectedHintEl.textContent = isMobileDetected
+    ? 'Auto-detected: Touch Device'
+    : 'Auto-detected: Keyboard & Mouse';
+
+  modeDesktopBtn.addEventListener('click', () => setControlMode('desktop'));
+  modeMobileBtn.addEventListener('click', () => setControlMode('mobile'));
+  toggleControlsBtn.addEventListener('click', () => {
+    setControlMode(currentMode === 'mobile' ? 'desktop' : 'mobile');
+  });
+
+  setControlMode(initialMode);
 
   document.getElementById('btn-drop-in').addEventListener('click', onStart);
   document.getElementById('btn-play-again').addEventListener('click', onRestart);
@@ -294,6 +326,7 @@ export function createHUD({ onStart, onRestart }) {
     showBanner,
     triggerDamageFlash,
     addKillFeed,
+    setControlMode,
     update,
   };
 }

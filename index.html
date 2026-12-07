@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
     <title>CAR ROYALE — 3D Arcade Battle Arena</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -25,6 +28,9 @@
           <div class="storm-badge" id="storm-phase-label">PHASE 1</div>
           <div class="storm-status" id="storm-status-text">SAFE ZONE IN 12s</div>
         </div>
+        <button id="btn-toggle-controls" class="btn-toggle-controls" type="button">
+          🎮 MODE: DESKTOP
+        </button>
       </div>
 
       <!-- Top Right: Alive, Eliminations & Kill Feed -->
@@ -108,6 +114,37 @@
           <span><b>LMB / F</b> Machine Gun &nbsp;|&nbsp; <b>RMB / E</b> Missile</span>
         </div>
       </div>
+
+      <!-- Mobile Touch Controls Overlay -->
+      <div id="mobile-controls" class="mobile-controls hidden">
+        <div class="touch-left">
+          <div id="touch-joystick-base" class="joystick-base">
+            <div id="touch-joystick-knob" class="joystick-knob"></div>
+            <span class="joystick-hint">STEER</span>
+          </div>
+        </div>
+
+        <div class="touch-right">
+          <div class="touch-weapons-row">
+            <button id="touch-gun" class="touch-btn touch-weapon" type="button">
+              <span class="touch-btn-label">MG</span>
+              <span id="touch-gun-ammo" class="touch-ammo-badge">0</span>
+            </button>
+            <button id="touch-missile" class="touch-btn touch-weapon touch-missile" type="button">
+              <span class="touch-btn-label">ROCKET</span>
+              <span id="touch-missile-ammo" class="touch-ammo-badge">0</span>
+            </button>
+          </div>
+          <div class="touch-utility-row">
+            <button id="touch-drift" class="touch-btn touch-drift" type="button">DRIFT</button>
+            <button id="touch-nitro" class="touch-btn touch-nitro" type="button">NITRO</button>
+          </div>
+          <div class="touch-drive-row">
+            <button id="touch-brake" class="touch-btn touch-brake" type="button">BRAKE</button>
+            <button id="touch-gas" class="touch-btn touch-gas" type="button">GAS</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Start Menu Overlay -->
@@ -119,12 +156,34 @@
           Ram rivals, hit ramps, grab shields, and outlast the shrinking Storm! Last car standing wins.
         </p>
 
-        <div class="controls-grid">
+        <div class="mode-selector">
+          <div class="mode-header">
+            <span class="mode-title">CONTROL MODE</span>
+            <span id="detected-hint" class="detected-hint">Auto-detected: Keyboard &amp; Mouse</span>
+          </div>
+          <div class="mode-buttons">
+            <button id="mode-desktop" class="mode-btn active" type="button">
+              🖥️ KEYBOARD &amp; MOUSE
+            </button>
+            <button id="mode-mobile" class="mode-btn" type="button">
+              📱 MOBILE TOUCH
+            </button>
+          </div>
+        </div>
+
+        <div id="controls-desktop-info" class="controls-grid">
           <div class="control-item"><kbd>W A S D</kbd> / <kbd>ARROWS</kbd><span>Drive &amp; Steer</span></div>
           <div class="control-item"><kbd>SPACE</kbd><span>Handbrake Drift</span></div>
           <div class="control-item"><kbd>SHIFT</kbd><span>Nitro Boost</span></div>
           <div class="control-item"><kbd>LMB</kbd> / <kbd>F</kbd><span>Fire Machine Gun</span></div>
           <div class="control-item"><kbd>RMB</kbd> / <kbd>E</kbd><span>Fire Homing Missile</span></div>
+        </div>
+
+        <div id="controls-mobile-info" class="controls-grid hidden">
+          <div class="control-item"><kbd>LEFT JOYSTICK</kbd><span>Steer (&amp; Throttle)</span></div>
+          <div class="control-item"><kbd>GAS / BRAKE</kbd><span>Accelerate &amp; Reverse</span></div>
+          <div class="control-item"><kbd>DRIFT / NITRO</kbd><span>Handbrake &amp; Boost</span></div>
+          <div class="control-item"><kbd>MG / ROCKET</kbd><span>Fire Guns &amp; Missiles</span></div>
         </div>
 
         <button id="btn-drop-in" class="btn-primary">DROP IN</button>

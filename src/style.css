@@ -15,12 +15,16 @@ body {
   background: #0b1426;
   font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   color: #ffffff;
+  touch-action: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 #game-container {
   position: fixed;
   inset: 0;
   z-index: 1;
+  touch-action: none;
 }
 
 #game-container canvas {
@@ -621,3 +625,291 @@ kbd {
   font-size: 12px;
   color: #94a3b8;
 }
+
+/* Control Mode Selector (Start Screen) & In-Game Toggle */
+.mode-selector {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+}
+
+.mode-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  gap: 8px;
+}
+
+.mode-title {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.9px;
+  color: #94a3b8;
+}
+
+.detected-hint {
+  font-size: 11px;
+  font-weight: 700;
+  color: #38bdf8;
+}
+
+.mode-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.mode-btn {
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  background: rgba(30, 41, 59, 0.85);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.mode-btn.active {
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.18);
+  color: #fef08a;
+}
+
+.btn-toggle-controls {
+  pointer-events: auto;
+  align-self: flex-start;
+  background: rgba(15, 23, 42, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 8px;
+  padding: 5px 10px;
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+}
+
+/* Mobile Touch Controls */
+.mobile-controls {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  touch-action: none;
+}
+
+.touch-left {
+  position: absolute;
+  left: 24px;
+  bottom: 24px;
+  pointer-events: auto;
+}
+
+.joystick-base {
+  position: relative;
+  width: 136px;
+  height: 136px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.52);
+  border: 3px solid rgba(255, 255, 255, 0.42);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  touch-action: none;
+}
+
+.joystick-base.active {
+  border-color: #facc15;
+}
+
+.joystick-knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: linear-gradient(135deg, #facc15, #f97316);
+  border: 2px solid #ffffff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.joystick-hint {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: rgba(255, 255, 255, 0.65);
+  pointer-events: none;
+}
+
+.touch-right {
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.touch-weapons-row,
+.touch-utility-row,
+.touch-drive-row {
+  display: flex;
+  gap: 10px;
+}
+
+.touch-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  background: rgba(15, 23, 42, 0.72);
+  color: #ffffff;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  touch-action: none;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+  transition: transform 0.06s, background 0.06s;
+}
+
+.touch-btn.pressed {
+  transform: scale(0.93);
+  filter: brightness(1.25);
+}
+
+.touch-weapon {
+  width: 78px;
+  height: 54px;
+  font-size: 11px;
+  opacity: 0.68;
+}
+
+.touch-weapon.loaded {
+  opacity: 1;
+  border-color: #facc15;
+  background: rgba(234, 179, 8, 0.32);
+}
+
+.touch-missile.loaded {
+  border-color: #f43f5e;
+  background: rgba(244, 63, 94, 0.35);
+}
+
+.touch-ammo-badge {
+  font-size: 16px;
+  font-weight: 900;
+  color: #fef08a;
+}
+
+.touch-drift,
+.touch-nitro {
+  width: 78px;
+  height: 48px;
+  font-size: 12px;
+}
+
+.touch-drift {
+  border-color: #38bdf8;
+  background: rgba(2, 132, 199, 0.45);
+}
+
+.touch-nitro {
+  border-color: #fb923c;
+  background: rgba(234, 88, 12, 0.48);
+}
+
+.touch-brake {
+  width: 74px;
+  height: 66px;
+  font-size: 13px;
+  border-color: #ef4444;
+  background: rgba(220, 38, 38, 0.55);
+}
+
+.touch-gas {
+  width: 88px;
+  height: 76px;
+  font-size: 15px;
+  border-color: #4ade80;
+  background: rgba(22, 163, 74, 0.62);
+}
+
+/* Mobile HUD layout adjustments */
+.hud.mobile-mode .hud-bottom-left,
+.hud.mobile-mode .weapons-row {
+  display: none;
+}
+
+.hud.mobile-mode .hud-bottom-right {
+  bottom: auto;
+  top: 18px;
+  right: 50%;
+  transform: translateX(50%);
+  align-items: center;
+}
+
+.hud.mobile-mode .speed-card {
+  width: 136px;
+  padding: 6px 10px;
+  text-align: center;
+}
+
+.hud.mobile-mode .speed-value {
+  font-size: 26px;
+}
+
+.hud.mobile-mode .hud-bottom-center {
+  bottom: 14px;
+  width: min(280px, 42vw);
+}
+
+@media (max-width: 768px) {
+  .hud {
+    padding: 10px;
+  }
+
+  .hud-top-left {
+    top: 10px;
+    left: 10px;
+  }
+
+  .minimap-frame {
+    width: 118px;
+    height: 118px;
+  }
+
+  .hud-top-right {
+    top: 10px;
+    right: 10px;
+  }
+
+  .stat-pill {
+    padding: 5px 9px;
+  }
+
+  .stat-value {
+    font-size: 17px;
+  }
+
+  .menu-card {
+    padding: 22px 18px;
+  }
+
+  .game-title {
+    font-size: 36px;
+  }
+}
+

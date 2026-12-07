@@ -8,6 +8,7 @@ import { createParticleSystem } from './particles.js';
 import { createChaseCamera } from './camera.js';
 import { createHUD } from './hud.js';
 import { createWeaponSystem } from './weapons.js';
+import { detectMobileDevice, createMobileControls } from './mobileControls.js';
 
 const RIVAL_PRESETS = [
   { name: 'Blaze', color: 0xef4444, accent: 0xfef08a },
@@ -51,6 +52,12 @@ let cars = [];
 let playerCar = null;
 let aliveCount = 10;
 
+// Control mode detection & mobile touch setup
+const isMobileDetected = detectMobileDevice();
+let controlMode = isMobileDetected ? 'mobile' : 'desktop';
+const mobileControls = createMobileControls();
+mobileControls.setEnabled(controlMode === 'mobile');
+
 // Input tracking
 const keys = new Set();
 let mouseGunDown = false;
@@ -71,7 +78,7 @@ window.addEventListener('keyup', (e) => {
 });
 
 renderer.domElement.addEventListener('mousedown', (e) => {
-  if (gameState !== 'playing') return;
+  if (gameState !== 'playing' || controlMode === 'mobile') return;
   if (e.button === 0) mouseGunDown = true;
   if (e.button === 2) mouseMissileDown = true;
 });
@@ -95,13 +102,17 @@ function getPlayerInput() {
   const handbrake = keys.has('Space');
   const boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
 
+  const kbThrottle = (forward ? 1 : 0) - (backward ? 1 : 0);
+  const kbSteer = (left ? 1 : 0) - (right ? 1 : 0);
+  const touch = mobileControls.getInput();
+
   return {
-    throttle: (forward ? 1 : 0) - (backward ? 1 : 0),
-    steer: (left ? 1 : 0) - (right ? 1 : 0),
-    handbrake,
-    boost,
-    fireGun: mouseGunDown || keys.has('KeyF') || keys.has('KeyJ'),
-    fireMissile: mouseMissileDown || keys.has('KeyE') || keys.has('KeyK'),
+    throttle: THREE.MathUtils.clamp(kbThrottle + touch.throttle, -1, 1),
+    steer: THREE.MathUtils.clamp(kbSteer + touch.steer, -1, 1),
+    handbrake: handbrake || touch.handbrake,
+    boost: boost || touch.boost,
+    fireGun: mouseGunDown || keys.has('KeyF') || keys.has('KeyJ') || touch.fireGun,
+    fireMissile: mouseMissileDown || keys.has('KeyE') || keys.has('KeyK') || touch.fireMissile,
   };
 }
 
@@ -166,6 +177,12 @@ function spawnCars() {
 const hud = createHUD({
   onStart: startMatch,
   onRestart: startMatch,
+  initialMode: controlMode,
+  isMobileDetected,
+  onModeChange: (mode) => {
+    controlMode = mode;
+    mobileControls.setEnabled(mode === 'mobile');
+  },
 });
 
 function eliminateCar(victim, attacker = null, cause = 'ram') {
@@ -190,6 +207,7 @@ function eliminateCar(victim, attacker = null, cause = 'ram') {
   if (victim.isPlayer) {
     chaseCam.addShake(1.8);
     gameState = 'defeat';
+    mobileControls.reset();
     hud.showEndScreen({
       victory: false,
       placement,
@@ -203,6 +221,7 @@ function eliminateCar(victim, attacker = null, cause = 'ram') {
 
   if (playerCar && playerCar.alive && aliveCount === 1) {
     gameState = 'victory';
+    mobileControls.reset();
     hud.showEndScreen({
       victory: true,
       placement: 1,
@@ -218,6 +237,7 @@ function startMatch() {
   arena.resetPickups();
   storm.reset();
   weapons.reset();
+  mobileControls.reset();
   spawnCars();
   chaseCam.snapToCar(playerCar);
   gameState = 'playing';
@@ -234,6 +254,8 @@ let lastFps = 60;
 window.__GAME__ = {
   getState: () => ({
     gameState,
+    controlMode,
+    isMobileDetected,
     aliveCount,
     totalCars: cars.length,
     player: playerCar
@@ -338,6 +360,7 @@ function animate(now) {
     );
 
     const playerInStorm = !storm.isInsideSafeZone(playerCar.x, playerCar.z);
+    mobileControls.updateAmmo(playerCar.gunAmmo, playerCar.missileAmmo);
     hud.update(dt, {
       cars,
       player: playerCar,
