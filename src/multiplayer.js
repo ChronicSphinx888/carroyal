@@ -10,6 +10,27 @@ const PEER_OPTIONS = {
     iceServers: [
       { urls: 'stun:stun.l.google.com:19302' },
       { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun.relay.metered.ca:80' },
+      {
+        urls: 'turn:global.relay.metered.ca:80',
+        username: 'openrelayproject',
+        credential: 'openrelayproject',
+      },
+      {
+        urls: 'turn:global.relay.metered.ca:80?transport=tcp',
+        username: 'openrelayproject',
+        credential: 'openrelayproject',
+      },
+      {
+        urls: 'turn:global.relay.metered.ca:443',
+        username: 'openrelayproject',
+        credential: 'openrelayproject',
+      },
+      {
+        urls: 'turns:global.relay.metered.ca:443?transport=tcp',
+        username: 'openrelayproject',
+        credential: 'openrelayproject',
+      },
     ],
   },
 };
@@ -255,8 +276,17 @@ export function createMultiplayerManager(callbacks = {}) {
     emitStatus(`Connecting to room ${cleanCode}...`);
 
     peer = new Peer(undefined, PEER_OPTIONS);
+    let joined = false;
+    let joinTimeout = setTimeout(() => {
+      if (!joined && role === 'client') {
+        emitStatus(`Timed out connecting to ${cleanCode}. Check code or host status.`, true);
+        if (callbacks.onDisconnected) callbacks.onDisconnected();
+        leaveRoom();
+      }
+    }, 8000);
 
     peer.on('open', () => {
+      emitStatus(`Dialing room ${cleanCode}...`);
       hostConn = peer.connect(PEER_PREFIX + cleanCode, { reliable: false });
 
       hostConn.on('open', () => {
@@ -267,6 +297,8 @@ export function createMultiplayerManager(callbacks = {}) {
         if (!data || typeof data !== 'object') return;
 
         if (data.type === 'welcome') {
+          joined = true;
+          clearTimeout(joinTimeout);
           localSlotId = data.slotId;
           roomCode = data.roomCode || cleanCode;
           if (typeof data.fillWithAI === 'boolean') fillWithAI = data.fillWithAI;
@@ -299,12 +331,14 @@ export function createMultiplayerManager(callbacks = {}) {
         } else if (data.type === 'event') {
           if (callbacks.onEvent) callbacks.onEvent(data.event);
         } else if (data.type === 'error') {
+          clearTimeout(joinTimeout);
           emitStatus(data.message || 'Unable to join room.', true);
           leaveRoom();
         }
       });
 
       const onHostGone = () => {
+        clearTimeout(joinTimeout);
         if (role === 'client') {
           emitStatus('Disconnected from host.', true);
           if (callbacks.onDisconnected) callbacks.onDisconnected();
@@ -317,6 +351,7 @@ export function createMultiplayerManager(callbacks = {}) {
     });
 
     peer.on('error', (err) => {
+      clearTimeout(joinTimeout);
       emitStatus(`Connection error: ${err.type || err.message || 'Room not found'}`, true);
       if (callbacks.onDisconnected) callbacks.onDisconnected();
       leaveRoom();
@@ -361,7 +396,7 @@ export function createMultiplayerManager(callbacks = {}) {
         resolve(Array.from(found.values()));
       };
 
-      const timeout = setTimeout(finish, 5000);
+      const timeout = setTimeout(finish, 6000);
 
       probePeer.on('open', () => {
         PUBLIC_SLOTS.forEach((slotCode) => {
