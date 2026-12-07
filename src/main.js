@@ -25,15 +25,17 @@ const RIVAL_PRESETS = [
 
 const container = document.getElementById('game-container');
 
+const isMobileDetected = detectMobileDevice();
+
 // Renderer setup
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const renderer = new THREE.WebGLRenderer({ antialias: !isMobileDetected, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobileDetected ? 1.25 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = isMobileDetected ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 container.appendChild(renderer.domElement);
 
 // Scene & Camera
@@ -42,7 +44,7 @@ const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerH
 const chaseCam = createChaseCamera(camera);
 
 // World systems
-const arena = createArena(scene);
+const arena = createArena(scene, { isMobile: isMobileDetected });
 const storm = createStorm(scene, arena.islandRadius);
 const particles = createParticleSystem(scene);
 const weapons = createWeaponSystem(scene);
@@ -55,10 +57,10 @@ let playerCar = null;
 let aliveCount = 10;
 let netBroadcastTimer = 0;
 let netInputTimer = 0;
+let lastSentInputKey = '';
 let latestRemoteSnapshot = null;
 
-// Control mode detection & mobile touch setup
-const isMobileDetected = detectMobileDevice();
+// Control mode setup
 let controlMode = isMobileDetected ? 'mobile' : 'desktop';
 const mobileControls = createMobileControls();
 mobileControls.setEnabled(controlMode === 'mobile');
@@ -189,6 +191,8 @@ function spawnCars(humanRoster = [], fillWithAI = true) {
     car.targetX = x;
     car.targetY = groundY;
     car.targetZ = z;
+    car.targetVx = 0;
+    car.targetVz = 0;
     car.targetHeading = heading;
     cars.push(car);
 
@@ -467,15 +471,19 @@ function animate(now) {
     const role = mp.getRole();
 
     if (role === 'client') {
-      // Guest client: send local input & interpolate host snapshot
+      // Guest client: send local input on change or every 150ms keepalive
       netInputTimer += dt;
-      if (netInputTimer >= 0.033) {
+      const localInput = getPlayerInput();
+      const inputKey = `${Math.round(localInput.throttle * 10)}_${Math.round(localInput.steer * 10)}_${localInput.handbrake ? 1 : 0}_${localInput.boost ? 1 : 0}_${localInput.fireGun ? 1 : 0}_${localInput.fireMissile ? 1 : 0}`;
+      if (inputKey !== lastSentInputKey || netInputTimer >= 0.15) {
         netInputTimer = 0;
-        mp.sendInput(getPlayerInput());
+        lastSentInputKey = inputKey;
+        mp.sendInput(localInput);
       }
 
       if (latestRemoteSnapshot) {
         const snap = latestRemoteSnapshot;
+        latestRemoteSnapshot = null;
         aliveCount = snap.aliveCount ?? aliveCount;
         storm.applyRemoteState(snap.storm);
         arena.applyPickupStates(snap.pickups);
@@ -490,6 +498,8 @@ function animate(now) {
             c.targetX = sc.x;
             c.targetY = sc.y;
             c.targetZ = sc.z;
+            c.targetVx = sc.vx || 0;
+            c.targetVz = sc.vz || 0;
             c.targetHeading = sc.h;
             c.speed = sc.sp;
             c.hp = sc.hp;
@@ -505,11 +515,13 @@ function animate(now) {
         }
       }
 
-      // Smoothly interpolate all car visuals
-      const lerpAlpha = 1 - Math.exp(-16 * dt);
+      // Dead-reckoning & smooth interpolation of all car visuals
+      const lerpAlpha = 1 - Math.exp(-14 * dt);
       for (let i = 0; i < cars.length; i++) {
         const c = cars[i];
         if (!c.alive) continue;
+        c.targetX += (c.targetVx || 0) * dt;
+        c.targetZ += (c.targetVz || 0) * dt;
         c.x = THREE.MathUtils.lerp(c.x, c.targetX, lerpAlpha);
         c.y = THREE.MathUtils.lerp(c.y, c.targetY, lerpAlpha);
         c.z = THREE.MathUtils.lerp(c.z, c.targetZ, lerpAlpha);
@@ -523,6 +535,9 @@ function animate(now) {
         md.group.rotation.y = c.heading;
         md.gunMount.visible = c.gunAmmo > 0;
         md.missileMount.visible = c.missileAmmo > 0;
+        for (let w = 0; w < md.wheels.length; w++) {
+          md.wheels[w].rotation.x -= (c.speed / 0.46) * dt;
+        }
         for (let f = 0; f < md.boostFlames.length; f++) {
           md.boostFlames[f].visible = c.boosting;
         }
@@ -603,10 +618,10 @@ function animate(now) {
         }
       );
 
-      // Broadcast state snapshot if hosting multiplayer (20 Hz)
+      // Broadcast state snapshot if hosting multiplayer (~12 Hz)
       if (role === 'host') {
         netBroadcastTimer += dt;
-        if (netBroadcastTimer >= 0.05) {
+        if (netBroadcastTimer >= 0.085) {
           netBroadcastTimer = 0;
           mp.broadcastState({
             aliveCount,
@@ -618,6 +633,8 @@ function animate(now) {
               x: Number(c.x.toFixed(2)),
               y: Number(c.y.toFixed(2)),
               z: Number(c.z.toFixed(2)),
+              vx: Number(c.vx.toFixed(1)),
+              vz: Number(c.vz.toFixed(1)),
               h: Number(c.heading.toFixed(3)),
               sp: Number(c.speed.toFixed(1)),
               hp: Math.round(c.hp),

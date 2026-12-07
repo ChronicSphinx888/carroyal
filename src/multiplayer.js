@@ -17,6 +17,19 @@ function makeClientId(prefix = 'cr') {
   return `${prefix}_${Math.random().toString(16).slice(2, 10)}`;
 }
 
+function getDeviceId() {
+  try {
+    let id = sessionStorage.getItem('carroyal_dev_id');
+    if (!id) {
+      id = makeClientId('dev');
+      sessionStorage.setItem('carroyal_dev_id', id);
+    }
+    return id;
+  } catch {
+    return makeClientId('dev');
+  }
+}
+
 function emptyInput() {
   return {
     throttle: 0,
@@ -123,7 +136,11 @@ export function createMultiplayerManager(callbacks = {}) {
     stopTimers();
 
     if (role === 'client' && roomCode && client && client.connected) {
-      publishJson(toHostTopic(roomCode), { type: 'leave', slotId: localSlotId });
+      publishJson(toHostTopic(roomCode), {
+        type: 'leave',
+        slotId: localSlotId,
+        clientId: localClientId,
+      });
     }
     if (role === 'host') {
       clearRoomDirectory();
@@ -136,7 +153,12 @@ export function createMultiplayerManager(callbacks = {}) {
       const oldClient = client;
       client = null;
       try {
-        oldClient.end(true);
+        oldClient.end(false, {}, () => {});
+        setTimeout(() => {
+          try {
+            oldClient.end(true);
+          } catch {}
+        }, 350);
       } catch {}
     }
 
@@ -154,7 +176,11 @@ export function createMultiplayerManager(callbacks = {}) {
       if (role === 'host') {
         clearRoomDirectory();
       } else if (role === 'client' && roomCode && client && client.connected) {
-        publishJson(toHostTopic(roomCode), { type: 'leave', slotId: localSlotId });
+        publishJson(toHostTopic(roomCode), {
+          type: 'leave',
+          slotId: localSlotId,
+          clientId: localClientId,
+        });
       }
     });
   }
@@ -233,11 +259,11 @@ export function createMultiplayerManager(callbacks = {}) {
       pruneTimer = setInterval(() => {
         const now = Date.now();
         guestLastSeen.forEach((lastTs, slotId) => {
-          if (now - lastTs > 12000) {
+          if (now - lastTs > 6000) {
             removeGuest(slotId);
           }
         });
-      }, 4000);
+      }, 2500);
     });
 
     client.on('message', (_topic, payload) => {
@@ -251,9 +277,18 @@ export function createMultiplayerManager(callbacks = {}) {
       if (!data || typeof data !== 'object') return;
 
       if (data.type === 'join') {
-        // Deduplicate if same clientId retries join
-        const existing = players.find((p) => p.clientId === data.clientId);
+        // Deduplicate if same clientId or same deviceId retries/rejoins
+        const existing = players.find(
+          (p) =>
+            !p.isHost &&
+            (p.clientId === data.clientId || (data.deviceId && p.deviceId === data.deviceId))
+        );
         if (existing) {
+          const guestName =
+            String(data.name || existing.name).trim().slice(0, 14) || existing.name;
+          existing.name = guestName;
+          existing.clientId = data.clientId;
+          if (data.deviceId) existing.deviceId = data.deviceId;
           guestLastSeen.set(existing.slotId, Date.now());
           publishJson(toClientsTopic(roomCode), {
             type: 'welcome',
@@ -264,6 +299,13 @@ export function createMultiplayerManager(callbacks = {}) {
             inMatch,
             players: publicPlayers(),
           });
+          publishJson(toClientsTopic(roomCode), {
+            type: 'lobby',
+            players: publicPlayers(),
+            fillWithAI,
+          });
+          publishRoomDirectory();
+          emitLobby();
           return;
         }
 
@@ -278,7 +320,13 @@ export function createMultiplayerManager(callbacks = {}) {
         }
 
         const guestName = String(data.name || `Racer ${slot}`).trim().slice(0, 14) || `Racer ${slot}`;
-        players.push({ slotId: slot, name: guestName, isHost: false, clientId: data.clientId });
+        players.push({
+          slotId: slot,
+          name: guestName,
+          isHost: false,
+          clientId: data.clientId,
+          deviceId: data.deviceId || '',
+        });
         remoteInputs.set(slot, emptyInput());
         guestLastSeen.set(slot, Date.now());
 
@@ -303,8 +351,13 @@ export function createMultiplayerManager(callbacks = {}) {
         guestLastSeen.set(data.slotId, Date.now());
       } else if (data.type === 'ping' && typeof data.slotId === 'number') {
         guestLastSeen.set(data.slotId, Date.now());
-      } else if (data.type === 'leave' && typeof data.slotId === 'number') {
-        removeGuest(data.slotId);
+      } else if (data.type === 'leave') {
+        if (typeof data.slotId === 'number') {
+          removeGuest(data.slotId);
+        } else if (data.clientId) {
+          const found = players.find((p) => p.clientId === data.clientId && !p.isHost);
+          if (found) removeGuest(found.slotId);
+        }
       }
     });
 
@@ -330,6 +383,7 @@ export function createMultiplayerManager(callbacks = {}) {
     localClientId = makeClientId('guest');
     emitStatus(`Connecting to room ${cleanCode}...`);
 
+    const deviceId = getDeviceId();
     client = mqtt.connect(BROKER_URL, {
       clientId: localClientId,
       protocolVersion: 5,
@@ -337,6 +391,11 @@ export function createMultiplayerManager(callbacks = {}) {
       keepalive: 30,
       reconnectPeriod: 2000,
       connectTimeout: 10000,
+      will: {
+        topic: toHostTopic(cleanCode),
+        payload: JSON.stringify({ type: 'leave', clientId: localClientId }),
+        qos: 0,
+      },
     });
 
     let joined = false;
@@ -359,6 +418,7 @@ export function createMultiplayerManager(callbacks = {}) {
         publishJson(toHostTopic(cleanCode), {
           type: 'join',
           clientId: localClientId,
+          deviceId,
           name: cleanName,
         });
       });
@@ -397,7 +457,7 @@ export function createMultiplayerManager(callbacks = {}) {
             if (role === 'client') {
               publishJson(toHostTopic(roomCode), { type: 'ping', slotId: localSlotId });
             }
-          }, 3000);
+          }, 2000);
         }
       } else if (data.type === 'lobby') {
         if (typeof data.fillWithAI === 'boolean') fillWithAI = data.fillWithAI;

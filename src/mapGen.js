@@ -24,7 +24,7 @@ export function getTerrainHeight(x, z) {
   return Math.max(-3.2, 0.35 + hills - beachDrop);
 }
 
-export function createArena(scene) {
+export function createArena(scene, { isMobile = false } = {}) {
   const obstacles = [];
   const ramps = [];
   const boostPads = [];
@@ -106,7 +106,8 @@ export function createArena(scene) {
   const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.85);
   sunLight.position.set(95, 125, -105);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(2048, 2048);
+  const shadowRes = isMobile ? 1024 : 2048;
+  sunLight.shadow.mapSize.set(shadowRes, shadowRes);
   sunLight.shadow.camera.near = 10;
   sunLight.shadow.camera.far = 360;
   const shadowSize = 115;

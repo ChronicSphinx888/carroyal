@@ -77,6 +77,7 @@ export function createHUD({
 
   let bannerTimer = 0;
   let flashTimer = 0;
+  let minimapTimer = 0;
   const killFeedEntries = [];
 
   let currentMode = initialMode;
@@ -515,7 +516,11 @@ export function createHUD({
 
     stormVignette.style.opacity = inStorm && player.alive ? '1' : '0';
 
-    drawMinimap(cars, player, stormState, arena);
+    minimapTimer += dt;
+    if (minimapTimer >= 0.066) {
+      minimapTimer = 0;
+      drawMinimap(cars, player, stormState, arena);
+    }
   }
 
   return {
