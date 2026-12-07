@@ -11,6 +11,8 @@ export function createHUD({
   onPlayModeChange,
   onRefreshGames,
   onToggleFillAI,
+  onEndMatch,
+  onBackToLobby,
 }) {
   const hudEl = document.getElementById('hud');
   const startOverlay = document.getElementById('start-overlay');
@@ -30,6 +32,8 @@ export function createHUD({
   const mpRefreshBtn = document.getElementById('btn-mp-refresh');
   const mpAiToggleWrap = document.getElementById('mp-ai-toggle-wrap');
   const mpFillAiCheckbox = document.getElementById('mp-fill-ai');
+  const endMatchBtn = document.getElementById('btn-end-match');
+  const backLobbyBtn = document.getElementById('btn-back-lobby');
   const modeDesktopBtn = document.getElementById('mode-desktop');
   const modeMobileBtn = document.getElementById('mode-mobile');
   const detectedHintEl = document.getElementById('detected-hint');
@@ -117,7 +121,7 @@ export function createHUD({
 
   function renderAvailableGames(games, isLoading = false) {
     mpGamesListEl.innerHTML = '';
-    if (isLoading) {
+    if ((!games || games.length === 0) && isLoading) {
       const div = document.createElement('div');
       div.className = 'mp-empty';
       div.textContent = 'Scanning for open games...';
@@ -164,6 +168,13 @@ export function createHUD({
       row.appendChild(info);
       row.appendChild(joinBtn);
       mpGamesListEl.appendChild(row);
+    }
+
+    if (isLoading) {
+      const scanning = document.createElement('div');
+      scanning.className = 'mp-empty';
+      scanning.textContent = 'Scanning for more...';
+      mpGamesListEl.appendChild(scanning);
     }
   }
 
@@ -233,6 +244,16 @@ export function createHUD({
   mpFillAiCheckbox.addEventListener('change', () => {
     if (onToggleFillAI) onToggleFillAI(mpFillAiCheckbox.checked);
   });
+  endMatchBtn.addEventListener('click', () => {
+    if (onEndMatch) onEndMatch();
+  });
+  backLobbyBtn.addEventListener('click', () => {
+    if (onBackToLobby) onBackToLobby();
+  });
+
+  function setEndMatchLabel(label) {
+    endMatchBtn.textContent = label;
+  }
   document.getElementById('btn-mp-copy').addEventListener('click', () => {
     const code = mpRoomCodeEl.textContent;
     const url = `${window.location.origin}${window.location.pathname}?room=${code}`;
@@ -502,6 +523,7 @@ export function createHUD({
     resetMpUI,
     prefillJoinCode,
     renderAvailableGames,
+    setEndMatchLabel,
     update,
   };
 }

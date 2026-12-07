@@ -4,6 +4,15 @@ const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PUBLIC_SLOTS = ['PUB1', 'PUB2', 'PUB3', 'PUB4', 'PUB5', 'PUB6'];
 const PEER_PREFIX = 'carroyal-';
 const MAX_SLOTS = 10;
+const PEER_OPTIONS = {
+  debug: 0,
+  config: {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+    ],
+  },
+};
 
 function generateRoomCode() {
   let code = '';
@@ -132,7 +141,7 @@ export function createMultiplayerManager(callbacks = {}) {
     roomCode = candidateCode;
     emitStatus(`Creating room ${candidateCode}...`);
 
-    const attemptPeer = new Peer(PEER_PREFIX + candidateCode, { debug: 0 });
+    const attemptPeer = new Peer(PEER_PREFIX + candidateCode, PEER_OPTIONS);
     peer = attemptPeer;
     let opened = false;
 
@@ -180,6 +189,7 @@ export function createMultiplayerManager(callbacks = {}) {
             slotId: slot,
             roomCode,
             fillWithAI,
+            inMatch,
             players: [...players],
           });
           broadcastToGuests({ type: 'lobby', players: [...players], fillWithAI });
@@ -244,7 +254,7 @@ export function createMultiplayerManager(callbacks = {}) {
     roomCode = cleanCode;
     emitStatus(`Connecting to room ${cleanCode}...`);
 
-    peer = new Peer(undefined, { debug: 0 });
+    peer = new Peer(undefined, PEER_OPTIONS);
 
     peer.on('open', () => {
       hostConn = peer.connect(PEER_PREFIX + cleanCode, { reliable: false });
@@ -260,13 +270,25 @@ export function createMultiplayerManager(callbacks = {}) {
           localSlotId = data.slotId;
           roomCode = data.roomCode || cleanCode;
           if (typeof data.fillWithAI === 'boolean') fillWithAI = data.fillWithAI;
+          inMatch = Boolean(data.inMatch);
           players = data.players || [];
-          emitStatus(`Joined room ${roomCode}! Waiting for host to start...`);
+          emitStatus(
+            inMatch
+              ? `Joined room ${roomCode}! Match in progress — waiting for host to start next round...`
+              : `Joined room ${roomCode}! Waiting for host to start...`
+          );
           emitLobby();
         } else if (data.type === 'lobby') {
           if (typeof data.fillWithAI === 'boolean') fillWithAI = data.fillWithAI;
           players = data.players || [];
           emitLobby();
+        } else if (data.type === 'returnToLobby') {
+          inMatch = false;
+          if (typeof data.fillWithAI === 'boolean') fillWithAI = data.fillWithAI;
+          if (Array.isArray(data.players)) players = data.players;
+          emitStatus(`Returned to room ${roomCode} lobby.`);
+          emitLobby();
+          if (callbacks.onReturnToLobby) callbacks.onReturnToLobby();
         } else if (data.type === 'start') {
           players = data.players || players;
           if (typeof data.fillWithAI === 'boolean') fillWithAI = data.fillWithAI;
@@ -301,17 +323,23 @@ export function createMultiplayerManager(callbacks = {}) {
     });
   }
 
-  function listAvailableGames() {
+  function listAvailableGames(onProgress) {
     return new Promise((resolve) => {
       const found = new Map();
 
+      const notifyProgress = () => {
+        if (onProgress) onProgress(Array.from(found.values()));
+      };
+
       if (role === 'host' && roomCode) {
         found.set(roomCode, getRoomSummary());
+        notifyProgress();
       }
 
       const onBcMsg = (e) => {
         if (e.data?.type === 'roomInfo' && e.data.roomCode) {
           found.set(e.data.roomCode, e.data);
+          notifyProgress();
         }
       };
       if (bc) {
@@ -319,12 +347,13 @@ export function createMultiplayerManager(callbacks = {}) {
         bc.postMessage({ type: 'who' });
       }
 
-      const probePeer = new Peer(undefined, { debug: 0 });
+      const probePeer = new Peer(undefined, PEER_OPTIONS);
       let finished = false;
 
       const finish = () => {
         if (finished) return;
         finished = true;
+        clearTimeout(timeout);
         if (bc) bc.removeEventListener('message', onBcMsg);
         try {
           probePeer.destroy();
@@ -332,7 +361,7 @@ export function createMultiplayerManager(callbacks = {}) {
         resolve(Array.from(found.values()));
       };
 
-      const timeout = setTimeout(finish, 2200);
+      const timeout = setTimeout(finish, 5000);
 
       probePeer.on('open', () => {
         PUBLIC_SLOTS.forEach((slotCode) => {
@@ -345,6 +374,7 @@ export function createMultiplayerManager(callbacks = {}) {
             conn.on('data', (data) => {
               if (data?.type === 'roomInfo' && data.roomCode) {
                 found.set(data.roomCode, data);
+                notifyProgress();
               }
               try {
                 conn.close();
@@ -358,12 +388,6 @@ export function createMultiplayerManager(callbacks = {}) {
       probePeer.on('error', () => {
         // Ignore peer-unavailable errors during public slot probing
       });
-
-      // Ensure timeout cleans up cleanly even if probePeer never opens
-      probePeer.on('disconnected', () => {
-        clearTimeout(timeout);
-        finish();
-      });
     });
   }
 
@@ -372,6 +396,15 @@ export function createMultiplayerManager(callbacks = {}) {
     fillWithAI = Boolean(val);
     broadcastToGuests({ type: 'lobby', players: [...players], fillWithAI });
     emitLobby();
+  }
+
+  function returnToLobby() {
+    if (role !== 'host') return;
+    inMatch = false;
+    broadcastToGuests({ type: 'returnToLobby', players: [...players], fillWithAI });
+    emitStatus(`Room ${roomCode} back in lobby — more players can join!`);
+    emitLobby();
+    if (callbacks.onReturnToLobby) callbacks.onReturnToLobby();
   }
 
   function startMatch() {
@@ -411,6 +444,7 @@ export function createMultiplayerManager(callbacks = {}) {
     listAvailableGames,
     setFillWithAI,
     getFillWithAI: () => fillWithAI,
+    returnToLobby,
     startMatch,
     broadcastState,
     broadcastEvent,

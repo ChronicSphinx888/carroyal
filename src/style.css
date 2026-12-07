@@ -1193,6 +1193,23 @@ kbd {
   cursor: pointer;
 }
 
+.hud-actions-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.btn-end-match {
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #fecaca;
+}
+
+.end-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .mp-ai-toggle input {
   width: 15px;
   height: 15px;

@@ -28,9 +28,14 @@
           <div class="storm-badge" id="storm-phase-label">PHASE 1</div>
           <div class="storm-status" id="storm-status-text">SAFE ZONE IN 12s</div>
         </div>
-        <button id="btn-toggle-controls" class="btn-toggle-controls" type="button">
-          🎮 MODE: DESKTOP
-        </button>
+        <div class="hud-actions-row">
+          <button id="btn-toggle-controls" class="btn-toggle-controls" type="button">
+            🎮 MODE: DESKTOP
+          </button>
+          <button id="btn-end-match" class="btn-toggle-controls btn-end-match" type="button">
+            🏁 END MATCH
+          </button>
+        </div>
       </div>
 
       <!-- Top Right: Alive, Eliminations & Kill Feed -->
@@ -268,7 +273,10 @@
           </div>
         </div>
 
-        <button id="btn-play-again" class="btn-primary">PLAY AGAIN</button>
+        <div class="end-actions">
+          <button id="btn-play-again" class="btn-primary">PLAY AGAIN</button>
+          <button id="btn-back-lobby" class="btn-secondary" type="button">BACK TO LOBBY</button>
+        </div>
         <div class="restart-hint">Press <kbd>R</kbd> to restart</div>
       </div>
     </div>

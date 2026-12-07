@@ -207,6 +207,12 @@ const mp = createMultiplayerManager({
   onStatus: (text, isError) => hud.setMpStatus(text, isError),
   onLobbyUpdate: (info) => hud.updateMpLobby(info),
   onMatchStart: ({ players, fillWithAI }) => startMatch(players, fillWithAI),
+  onReturnToLobby: () => {
+    gameState = 'menu';
+    mobileControls.reset();
+    hud.showMenu();
+    hud.setPlayMode('multi');
+  },
   onState: (snapshot) => {
     latestRemoteSnapshot = snapshot;
   },
@@ -248,11 +254,26 @@ function handleRestart() {
   if (mp.getRole() === 'host') {
     mp.startMatch();
   } else if (mp.getRole() === 'client') {
-    gameState = 'menu';
-    hud.showMenu();
+    returnToMenuOrLobby();
   } else {
     startMatch([]);
   }
+}
+
+function returnToMenuOrLobby() {
+  const role = mp.getRole();
+  mobileControls.reset();
+  if (role === 'host') {
+    mp.returnToLobby();
+    return;
+  }
+  if (role === 'client') {
+    mp.leaveRoom();
+    hud.resetMpUI();
+    hud.setMpStatus('');
+  }
+  gameState = 'menu';
+  hud.showMenu();
 }
 
 const hud = createHUD({
@@ -261,6 +282,8 @@ const hud = createHUD({
     startMatch([]);
   },
   onRestart: handleRestart,
+  onEndMatch: returnToMenuOrLobby,
+  onBackToLobby: returnToMenuOrLobby,
   initialMode: controlMode,
   isMobileDetected,
   onModeChange: (mode) => {
@@ -281,7 +304,9 @@ const hud = createHUD({
   onLeaveRoom: () => mp.leaveRoom(),
   onRefreshGames: async () => {
     hud.renderAvailableGames([], true);
-    const games = await mp.listAvailableGames();
+    const games = await mp.listAvailableGames((partial) => {
+      hud.renderAvailableGames(partial, true);
+    });
     hud.renderAvailableGames(games, false);
   },
   onToggleFillAI: (checked) => mp.setFillWithAI(checked),
@@ -367,6 +392,8 @@ function startMatch(humanRoster = [], fillWithAI = true) {
   spawnCars(humanRoster, fillWithAI);
   chaseCam.snapToCar(playerCar);
   gameState = 'playing';
+  const role = mp.getRole();
+  hud.setEndMatchLabel(role === 'host' ? '🏁 END MATCH' : role === 'client' ? '🚪 LEAVE' : '🏠 MENU');
   hud.showPlaying();
   hud.showBanner('DROP IN! LAST CAR STANDING WINS!', 2.6);
 }
