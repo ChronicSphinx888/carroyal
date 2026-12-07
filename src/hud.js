@@ -80,14 +80,21 @@ export function createHUD({
   const killFeedEntries = [];
 
   let currentMode = initialMode;
+  let currentPlayMode = 'solo';
+
+  function syncControlsVisibility() {
+    const isMobile = currentMode === 'mobile';
+    const showLegend = currentPlayMode === 'solo';
+    controlsDesktopInfo.classList.toggle('hidden', !showLegend || isMobile);
+    controlsMobileInfo.classList.toggle('hidden', !showLegend || !isMobile);
+  }
 
   function setControlMode(mode) {
     currentMode = mode === 'mobile' ? 'mobile' : 'desktop';
     const isMobile = currentMode === 'mobile';
     modeDesktopBtn.classList.toggle('active', !isMobile);
     modeMobileBtn.classList.toggle('active', isMobile);
-    controlsDesktopInfo.classList.toggle('hidden', isMobile);
-    controlsMobileInfo.classList.toggle('hidden', !isMobile);
+    syncControlsVisibility();
     hudEl.classList.toggle('mobile-mode', isMobile);
     toggleControlsBtn.textContent = isMobile ? '📱 MODE: MOBILE' : '🎮 MODE: DESKTOP';
     if (onModeChange) onModeChange(currentMode);
@@ -111,11 +118,13 @@ export function createHUD({
 
   function setPlayMode(mode) {
     const isMulti = mode === 'multi';
+    currentPlayMode = isMulti ? 'multi' : 'solo';
     playModeSoloBtn.classList.toggle('active', !isMulti);
     playModeMultiBtn.classList.toggle('active', isMulti);
     soloPanel.classList.toggle('hidden', isMulti);
     mpPanel.classList.toggle('hidden', !isMulti);
-    if (onPlayModeChange) onPlayModeChange(isMulti ? 'multi' : 'solo');
+    syncControlsVisibility();
+    if (onPlayModeChange) onPlayModeChange(currentPlayMode);
     if (isMulti && onRefreshGames) onRefreshGames();
   }
 
